@@ -6,19 +6,29 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 
 /**
- * Organized biology slot categories matching the single offline JSON registry.
+ * The 4 core subject folders displayed at the top of Bio3D Vault.
  */
 enum class ModelCategory(val label: String) {
-    PLANT_ANATOMY("Plant Anatomy"),
-    CELLS("Cells"),
-    ORGANS("Organs"),
-    SYSTEMS("Systems");
+    PHYSICS("Physics"),
+    CHEMISTRY("Chemistry"),
+    BOTANY("Botany"),
+    ZOOLOGY("Zoology");
 
     companion object {
-        fun fromRaw(raw: String): ModelCategory =
-            entries.firstOrNull { it.label.equals(raw.trim(), ignoreCase = true) } ?: CELLS
+        fun fromRaw(raw: String): ModelCategory {
+            val clean = raw.trim().lowercase(Locale.US)
+            return when (clean) {
+                "physics" -> PHYSICS
+                "chemistry" -> CHEMISTRY
+                "botany", "plant anatomy", "plants" -> BOTANY
+                "zoology", "human anatomy", "human physiology", "organs", "systems" -> ZOOLOGY
+                "cells" -> BOTANY
+                else -> ZOOLOGY
+            }
+        }
     }
 }
 
@@ -32,7 +42,7 @@ enum class ModelLoadState {
 
     companion object {
         fun fromRaw(raw: String): ModelLoadState =
-            when (raw.trim().uppercase()) {
+            when (raw.trim().uppercase(Locale.US)) {
                 "READY_PLACEHOLDER", "READY" -> READY_PLACEHOLDER
                 else -> COMING_SOON
             }
@@ -61,7 +71,7 @@ data class ModelSlot(
     val modelSource: String get() = modelPath
     val sizeBadge: String
         get() = estimatedSize.ifBlank {
-            if (estRamMb > 0.0) String.format(java.util.Locale.US, "%.1f MB", estRamMb) else "—"
+            if (estRamMb > 0.0) String.format(Locale.US, "%.1f MB", estRamMb) else "—"
         }
 }
 
@@ -113,9 +123,9 @@ data class RegistryConfig(
 /**
  * Lightweight, dependency-free offline JSON registry repository.
  *
- * Seeds from `assets/model_registry.json`, migrates missing bundled entries (such as
- * newly added `bio3d-flower-01`) into `filesDir/model_registry.json` without losing
- * user edits, and always boots with `loaded = false`.
+ * Always exposes the 4 core folders (Physics, Chemistry, Botany, Zoology),
+ * migrates older saved schemas cleanly so `bio3d-flower-01` lives in Botany
+ * and `bio3d-male-repro` lives in Zoology, and always boots with `loaded = false`.
  */
 class ModelRegistryRepository(
     private val context: Context? = null,
@@ -140,21 +150,19 @@ class ModelRegistryRepository(
             parseRegistryJson(persisted.readText()).withLoadedModelId(null)
         }.getOrElse { return@withContext bundled }
 
-        // Ensure newly bundled schema slots (e.g., bio3d-flower-01) appear for upgraded installs.
         if (saved.schemaVersion < bundled.schemaVersion) {
-            var merged = saved.copy(
-                schemaVersion = bundled.schemaVersion,
-                categories = (bundled.categories + saved.categories).distinct(),
-            )
-            bundled.models.forEach { seedSlot ->
-                if (merged.models.none { it.id == seedSlot.id }) {
-                    merged = merged.copy(models = listOf(seedSlot) + merged.models)
-                }
+            // Preserve custom user slots while resetting bundled folder structure to v6.
+            val customOnly = saved.models.filter { existing ->
+                existing.id !in LEGACY_SEED_IDS && bundled.models.none { it.id == existing.id }
             }
+            val merged = bundled.copy(
+                categories = ModelCategory.entries.toList(),
+                models = bundled.models + customOnly,
+            )
             persisted.writeText(serializeRegistryJson(merged))
             merged
         } else {
-            saved
+            saved.copy(categories = ModelCategory.entries.toList())
         }
     }
 
@@ -186,20 +194,19 @@ class ModelRegistryRepository(
     }
 
     companion object {
+        private val LEGACY_SEED_IDS = setOf(
+            "cell_plant_01",
+            "cell_animal_02",
+            "cell_neuron_03",
+            "organ_heart_01",
+            "organ_brain_02",
+            "organ_lungs_03",
+            "sys_circulatory_01",
+            "sys_skeletal_02",
+        )
+
         fun parseRegistryJson(rawJson: String): RegistryConfig {
             val root = JSONObject(rawJson)
-            val categoriesArray = root.optJSONArray("categories")
-            val categories = buildList {
-                if (categoriesArray != null) {
-                    for (i in 0 until categoriesArray.length()) {
-                        add(ModelCategory.fromRaw(categoriesArray.optString(i)))
-                    }
-                }
-                if (isEmpty()) {
-                    addAll(ModelCategory.entries)
-                }
-            }
-
             val modelsArray = root.optJSONArray("models")
             val models = buildList {
                 if (modelsArray != null) {
@@ -223,16 +230,20 @@ class ModelRegistryRepository(
                             if (it.isNaN()) parseSizeMb(estSizeStr) else it
                         }
 
+                        val category = ModelCategory.fromRaw(obj.optString("category"))
+                        val glyph = obj.optString("glyph", "").trim()
+                            .ifEmpty { defaultGlyphFor(id, category) }
+
                         add(
                             ModelSlot(
                                 id = id,
                                 name = name,
-                                category = ModelCategory.fromRaw(obj.optString("category")),
+                                category = category,
                                 description = obj.optString("description").trim(),
                                 modelPath = rawPath,
                                 loadState = rawLoadState,
                                 loaded = obj.optBoolean("loaded", false),
-                                glyph = obj.optString("glyph", defaultGlyphFor(obj.optString("category"))).trim(),
+                                glyph = glyph,
                                 polyBudget = obj.optString("polyBudget", "Low-Poly").trim(),
                                 estRamMb = estRam,
                                 estimatedSize = estSizeStr,
@@ -243,11 +254,11 @@ class ModelRegistryRepository(
             }
 
             return RegistryConfig(
-                schemaVersion = root.optInt("schemaVersion", 3),
+                schemaVersion = root.optInt("schemaVersion", 6),
                 registryId = root.optString("registryId", "bio3d_vault_base"),
                 ramTargetGb = root.optInt("ramTargetGb", 4),
                 autoPreload = root.optBoolean("autoPreload", false),
-                categories = categories.distinct(),
+                categories = ModelCategory.entries.toList(),
                 models = models,
             )
         }
@@ -258,7 +269,7 @@ class ModelRegistryRepository(
                 put("registryId", config.registryId)
                 put("ramTargetGb", config.ramTargetGb)
                 put("autoPreload", false)
-                put("categories", JSONArray(config.categories.map { it.label }))
+                put("categories", JSONArray(ModelCategory.entries.map { it.label }))
                 put("models", JSONArray().apply {
                     config.models.forEach { slot ->
                         put(
@@ -285,11 +296,19 @@ class ModelRegistryRepository(
         }
 
         fun defaultGlyphFor(rawCategory: String): String =
-            when (ModelCategory.fromRaw(rawCategory)) {
-                ModelCategory.PLANT_ANATOMY -> "flower"
-                ModelCategory.CELLS -> "plant_cell"
-                ModelCategory.ORGANS -> "heart"
-                ModelCategory.SYSTEMS -> "circulatory"
+            defaultGlyphFor("", ModelCategory.fromRaw(rawCategory))
+
+        fun defaultGlyphFor(id: String, category: ModelCategory): String =
+            when {
+                id == "bio3d-menstrual-cycle" -> "menstrual_cycle"
+                id == "bio3d-female-repro" -> "female_repro"
+                id == "bio3d-male-repro" -> "male_repro"
+                id == "bio3d-flower-01" -> "flower"
+                category == ModelCategory.PHYSICS -> "physics"
+                category == ModelCategory.CHEMISTRY -> "chemistry"
+                category == ModelCategory.BOTANY -> "flower"
+                category == ModelCategory.ZOOLOGY -> "male_repro"
+                else -> "default"
             }
 
         private fun parseSizeMb(raw: String): Double {

@@ -347,20 +347,19 @@ class MemoryManager(
     }
 
     private fun publishState() {
-        val scene = activeScene
-        val isActive = scene != null && !scene.isDisposed
+        val active = activeScene?.takeUnless { it.isDisposed }
         _snapshot.update { prev ->
             prev.copy(
-                activeModelId = if (isActive) scene?.modelId else null,
-                activeModelName = if (isActive) scene?.modelName else null,
-                activeModelPath = if (isActive) scene?.modelPath else null,
-                activeLoadDetail = if (isActive) scene?.loadDetail else null,
-                activeLoadedBytes = if (isActive) scene?.loadedBytes ?: 0 else 0,
-                loadedModelCount = if (isActive) 1 else 0,
-                renderLoopActive = isActive && (scene?.renderLoopActive == true),
-                activeGeometries = if (isActive) scene?.geometries?.size ?: 0 else 0,
-                activeMaterials = if (isActive) scene?.materials?.size ?: 0 else 0,
-                activeTextures = if (isActive) scene?.textures?.size ?: 0 else 0,
+                activeModelId = active?.modelId,
+                activeModelName = active?.modelName,
+                activeModelPath = active?.modelPath,
+                activeLoadDetail = active?.loadDetail,
+                activeLoadedBytes = active?.loadedBytes ?: 0,
+                loadedModelCount = if (active != null) 1 else 0,
+                renderLoopActive = active?.renderLoopActive == true,
+                activeGeometries = active?.geometries?.size ?: 0,
+                activeMaterials = active?.materials?.size ?: 0,
+                activeTextures = active?.textures?.size ?: 0,
                 runtimeHeap = runtimeHeapReader(),
             )
         }

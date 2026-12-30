@@ -12,18 +12,32 @@ import com.example.core.ModelLoadState
 import com.example.core.ModelRegistryRepository
 import com.example.core.ModelSlot
 import com.example.core.RegistryConfig
+import com.example.ui.components.FemaleReproBuilder
+import com.example.ui.components.FemaleReproPartId
+import com.example.ui.components.FemaleReproSceneData
 import com.example.ui.components.FlowerAnatomyBuilder
 import com.example.ui.components.FlowerPartId
 import com.example.ui.components.FlowerSceneData
+import com.example.ui.components.MaleReproBuilder
+import com.example.ui.components.MaleReproPartId
+import com.example.ui.components.MaleReproSceneData
+import com.example.ui.components.MenstrualBandId
+import com.example.ui.components.MenstrualCycleBuilder
+import com.example.ui.components.MenstrualCycleSceneData
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.Locale
 
 const val FLOWER_MODEL_ID = "bio3d-flower-01"
+const val MALE_REPRO_MODEL_ID = "bio3d-male-repro"
+const val FEMALE_REPRO_MODEL_ID = "bio3d-female-repro"
+const val MENSTRUAL_CYCLE_MODEL_ID = "bio3d-menstrual-cycle"
 
 /**
  * Top-level destinations in the Bio3D Vault app shell.
@@ -66,7 +80,7 @@ data class SlotEditorState(
     val targetSlotId: String? = null,
     val id: String = "",
     val name: String = "",
-    val category: ModelCategory = ModelCategory.PLANT_ANATOMY,
+    val category: ModelCategory = ModelCategory.ZOOLOGY,
     val modelPath: String = "",
     val description: String = "",
     val error: String? = null,
@@ -77,19 +91,27 @@ data class SlotEditorState(
 data class Bio3DUiState(
     val destination: AppDestination = AppDestination.LIBRARY,
     val registryState: RegistryLoadState = RegistryLoadState.Loading,
-    val selectedCategory: ModelCategory? = null, // null == All
+    val selectedCategory: ModelCategory = ModelCategory.ZOOLOGY,
     val searchQuery: String = "",
     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.GRID,
     val activeSlot: ModelSlot? = null,
     val activeFlowerScene: FlowerSceneData? = null,
+    val activeMaleReproScene: MaleReproSceneData? = null,
+    val activeFemaleReproScene: FemaleReproSceneData? = null,
+    val activeMenstrualScene: MenstrualCycleSceneData? = null,
+    val menstrualDay: Float = 14f,
+    val isMenstrualPlaying: Boolean = false,
+    val selectedMenstrualBand: MenstrualBandId? = null,
     val explodeFraction: Float = 0f,
     val wireframeMode: Boolean = false,
     val selectedFlowerPart: FlowerPartId? = null,
+    val selectedMaleReproPart: MaleReproPartId? = null,
+    val selectedFemaleReproPart: FemaleReproPartId? = null,
     val isSlotLoading: Boolean = false,
     val viewerLoadMessage: String? = null,
     val viewerGlbVerified: Boolean = false,
     val camera: ViewportCameraState = ViewportCameraState.DEFAULT,
-    val infoDrawerExpanded: Boolean = false,
+    val infoDrawerExpanded: Boolean = true,
     val sessionNotes: Map<String, String> = emptyMap(),
     val slotEditor: SlotEditorState? = null,
     val statusMessage: String? = null,
@@ -99,20 +121,23 @@ data class Bio3DUiState(
 
     val filteredModels: List<ModelSlot>
         get() {
-            val query = searchQuery.trim().lowercase()
+            val query = searchQuery.trim().lowercase(Locale.US)
             return allModels.filter { slot ->
-                val matchesCat = selectedCategory == null || slot.category == selectedCategory
+                val matchesCat = slot.category == selectedCategory
                 val matchesQuery = query.isEmpty() ||
-                    slot.name.lowercase().contains(query) ||
-                    slot.id.lowercase().contains(query) ||
-                    slot.modelPath.lowercase().contains(query) ||
-                    slot.category.label.lowercase().contains(query)
+                    slot.name.lowercase(Locale.US).contains(query) ||
+                    slot.id.lowercase(Locale.US).contains(query) ||
+                    slot.modelPath.lowercase(Locale.US).contains(query)
                 matchesCat && matchesQuery
             }
         }
 
     val activeSlotNote: String
         get() = activeSlot?.let { sessionNotes[it.id] }.orEmpty()
+
+    val hasInteractive3DScene: Boolean
+        get() = activeFlowerScene != null || activeMaleReproScene != null ||
+            activeFemaleReproScene != null || activeMenstrualScene != null
 }
 
 class Bio3DViewModel(
@@ -128,6 +153,7 @@ class Bio3DViewModel(
     val memorySnapshot: StateFlow<MemorySnapshot> = memoryManager.snapshot
 
     private var activeLoadJob: Job? = null
+    private var menstrualPlayJob: Job? = null
 
     init {
         loadRegistry()
@@ -157,7 +183,10 @@ class Bio3DViewModel(
         }
     }
 
-    fun selectCategory(category: ModelCategory?) {
+    fun selectCategory(category: ModelCategory) {
+        if (_uiState.value.destination == AppDestination.VIEWER) {
+            disposeAndReturnToLibrary(reason = "Switched folder to ${category.label}")
+        }
         _uiState.update { it.copy(selectedCategory = category) }
     }
 
@@ -173,7 +202,6 @@ class Bio3DViewModel(
         val current = _uiState.value.destination
         if (current == destination) return
 
-        // Dispose active scene strictly whenever leaving Viewer.
         if (current == AppDestination.VIEWER && destination != AppDestination.VIEWER) {
             disposeActiveAndSync(reason = "Navigated to ${destination.name}")
             _uiState.update {
@@ -181,9 +209,16 @@ class Bio3DViewModel(
                     destination = destination,
                     activeSlot = null,
                     activeFlowerScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
                     viewerGlbVerified = false,
@@ -201,7 +236,7 @@ class Bio3DViewModel(
 
     /**
      * Loads ONLY the selected slot on demand.
-     * Any previous slot is explicitly disposed before mounting the new handle.
+     * Any previously active scene is explicitly disposed BEFORE mounting the new handle.
      */
     fun openSlot(slot: ModelSlot) {
         if (!slot.isReady) {
@@ -211,16 +246,138 @@ class Bio3DViewModel(
             return
         }
 
-        // Always dispose previous scene cleanly first!
-        activeLoadJob?.cancel()
-        _uiState.value.activeFlowerScene?.disposeAll()
+        disposeActiveScenesInMemory(reason = "Switching to ${slot.name}")
+
+        if (slot.id == MENSTRUAL_CYCLE_MODEL_ID) {
+            val cycleScene = MenstrualCycleBuilder.build()
+            val (geos, mats, texs) = cycleScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology 28-day synced timeline • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Menstrual cycle synced model (${cycleScene.sampleCount} samples • 4 bands)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = cycleScene,
+                    menstrualDay = 14f,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == FEMALE_REPRO_MODEL_ID) {
+            val femaleScene = FemaleReproBuilder.build()
+            val (geos, mats, texs) = femaleScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology coronal cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Female reproductive cutaway (${femaleScene.faces.size} faces • ${femaleScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = femaleScene,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == MALE_REPRO_MODEL_ID) {
+            val reproScene = MaleReproBuilder.build()
+            val (geos, mats, texs) = reproScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology sagittal cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Male reproductive cutaway (${reproScene.faces.size} faces • ${reproScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeMaleReproScene = reproScene,
+                    activeFemaleReproScene = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
 
         if (slot.id == FLOWER_MODEL_ID) {
             val flowerScene = FlowerAnatomyBuilder.build()
             val (geos, mats, texs) = flowerScene.createDisposableResources()
             memoryManager.mountPlaceholderScene(
                 slot = slot,
-                loadDetail = "Interactive cutaway • Low-Poly (${slot.sizeBadge})",
+                loadDetail = "Botany interactive cutaway • Low-Poly (${slot.sizeBadge})",
             )
             memoryManager.attachSceneResources(
                 modelId = slot.id,
@@ -235,9 +392,14 @@ class Bio3DViewModel(
                 it.copy(
                     activeSlot = slot.copy(loaded = true),
                     activeFlowerScene = flowerScene,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    selectedCategory = slot.category,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
                     destination = AppDestination.VIEWER,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
@@ -250,7 +412,7 @@ class Bio3DViewModel(
             return
         }
 
-        // Standard single-slot .glb / empty placeholder path
+        // Standard single-slot user .glb / placeholder path
         memoryManager.mountPlaceholderScene(
             slot = slot,
             loadDetail = if (slot.hasModelPath) "Loading ${slot.modelPath}…" else "Empty placeholder stage",
@@ -261,9 +423,14 @@ class Bio3DViewModel(
             it.copy(
                 activeSlot = slot.copy(loaded = true),
                 activeFlowerScene = null,
+                activeMaleReproScene = null,
+                activeFemaleReproScene = null,
+                selectedCategory = slot.category,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedMaleReproPart = null,
+                selectedFemaleReproPart = null,
                 destination = AppDestination.VIEWER,
                 isSlotLoading = slot.hasModelPath,
                 viewerLoadMessage = if (slot.hasModelPath) "Reading .glb on demand…" else "Empty placeholder ready (no .glb path set)",
@@ -342,8 +509,8 @@ class Bio3DViewModel(
     }
 
     /**
-     * Explicit Dispose Model action: disposes geometries/materials/textures, stops the
-     * render loop, clears scene/WebGL handles, and returns to LibraryScreen with 0 loaded.
+     * Explicit Dispose Model action: disposes all geometries/materials/textures, stops the
+     * render loop, clears scene handles, and returns memory load strictly to 0/1.
      */
     fun disposeAndReturnToLibrary(reason: String = "Dispose Model button") {
         disposeActiveAndSync(reason = reason, requestGcHint = true)
@@ -352,14 +519,21 @@ class Bio3DViewModel(
                 destination = AppDestination.LIBRARY,
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeMaleReproScene = null,
+                activeFemaleReproScene = null,
+                activeMenstrualScene = null,
+                isMenstrualPlaying = false,
+                selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedMaleReproPart = null,
+                selectedFemaleReproPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
                 camera = ViewportCameraState.DEFAULT,
-                statusMessage = "Model disposed — 0 active scenes, memory freed.",
+                statusMessage = "Model disposed — 0/1 loaded, memory freed.",
             )
         }
     }
@@ -369,39 +543,47 @@ class Bio3DViewModel(
     }
 
     fun clearMemory() {
-        activeLoadJob?.cancel()
-        _uiState.value.activeFlowerScene?.disposeAll()
-        memoryManager.clearMemoryManual()
-        syncRegistryLoadedState(null)
+        disposeActiveAndSync(reason = "Manual Clear Memory", requestGcHint = true)
         _uiState.update { state ->
             state.copy(
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeMaleReproScene = null,
+                activeFemaleReproScene = null,
+                activeMenstrualScene = null,
+                isMenstrualPlaying = false,
+                selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedMaleReproPart = null,
+                selectedFemaleReproPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
                 camera = ViewportCameraState.DEFAULT,
-                statusMessage = "Memory cleared — 0 active scenes.",
+                statusMessage = "Memory cleared — 0/1 active scenes.",
             )
         }
     }
 
     fun clearMemoryAndReturnIfMounted() {
         val wasInViewer = _uiState.value.destination == AppDestination.VIEWER
-        activeLoadJob?.cancel()
-        _uiState.value.activeFlowerScene?.disposeAll()
-        memoryManager.clearMemoryManual()
-        syncRegistryLoadedState(null)
+        disposeActiveAndSync(reason = "Manual Clear Memory", requestGcHint = true)
         _uiState.update {
             it.copy(
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeMaleReproScene = null,
+                activeFemaleReproScene = null,
+                activeMenstrualScene = null,
+                isMenstrualPlaying = false,
+                selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedMaleReproPart = null,
+                selectedFemaleReproPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
@@ -412,7 +594,7 @@ class Bio3DViewModel(
         }
     }
 
-    // --- Flower 3D Interactive Controls ---
+    // --- 3D Interactive Controls ---
 
     fun setExplodeFraction(value: Float) {
         _uiState.update { it.copy(explodeFraction = value.coerceIn(0f, 1f)) }
@@ -423,19 +605,83 @@ class Bio3DViewModel(
     }
 
     fun selectFlowerPart(part: FlowerPartId?) {
-        _uiState.update { it.copy(selectedFlowerPart = part) }
+        _uiState.update {
+            it.copy(
+                selectedFlowerPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectMaleReproPart(part: MaleReproPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedMaleReproPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectFemaleReproPart(part: FemaleReproPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedFemaleReproPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun setMenstrualDay(day: Float) {
+        _uiState.update { it.copy(menstrualDay = day.coerceIn(1f, 28f)) }
+    }
+
+    fun selectMenstrualBand(band: MenstrualBandId?) {
+        _uiState.update {
+            it.copy(
+                selectedMenstrualBand = band,
+                infoDrawerExpanded = if (band != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun toggleMenstrualPlayback() {
+        val current = _uiState.value
+        if (current.activeMenstrualScene == null) return
+        if (current.isMenstrualPlaying) {
+            stopMenstrualPlayback()
+        } else {
+            _uiState.update { it.copy(isMenstrualPlaying = true) }
+            menstrualPlayJob?.cancel()
+            menstrualPlayJob = viewModelScope.launch {
+                while (isActive && _uiState.value.destination == AppDestination.VIEWER && _uiState.value.activeMenstrualScene != null) {
+                    delay(80L)
+                    _uiState.update { state ->
+                        val nextDay = state.menstrualDay + 0.16f
+                        state.copy(menstrualDay = if (nextDay > 28f) 1f else nextDay)
+                    }
+                }
+                _uiState.update { it.copy(isMenstrualPlaying = false) }
+            }
+        }
+    }
+
+    private fun stopMenstrualPlayback() {
+        menstrualPlayJob?.cancel()
+        menstrualPlayJob = null
+        _uiState.update { if (it.isMenstrualPlaying) it.copy(isMenstrualPlaying = false) else it }
     }
 
     // --- User-defined slot Add / Replace / Remove ---
 
     fun openAddSlotDialog() {
+        val activeCat = _uiState.value.selectedCategory
         _uiState.update {
             it.copy(
                 slotEditor = SlotEditorState(
                     targetSlotId = null,
-                    id = "custom_slot_01",
+                    id = "${activeCat.name.lowercase(Locale.US)}_slot_01",
                     name = "",
-                    category = ModelCategory.PLANT_ANATOMY,
+                    category = activeCat,
                     modelPath = "",
                     description = "User-defined on-demand .glb slot.",
                 )
@@ -494,7 +740,7 @@ class Bio3DViewModel(
             modelPath = cleanPath,
             loadState = ModelLoadState.READY_PLACEHOLDER,
             loaded = false,
-            glyph = ModelRegistryRepository.defaultGlyphFor(editor.category.label),
+            glyph = ModelRegistryRepository.defaultGlyphFor(cleanId, editor.category),
             polyBudget = "User Slot • On-demand",
             estRamMb = 0.0,
         )
@@ -514,6 +760,7 @@ class Bio3DViewModel(
             _uiState.update {
                 it.copy(
                     registryState = RegistryLoadState.Ready(synced),
+                    selectedCategory = newSlot.category,
                     slotEditor = null,
                     statusMessage = if (editor.isReplacing) {
                         "Replaced slot: ${newSlot.name} (${newSlot.id})"
@@ -540,6 +787,10 @@ class Bio3DViewModel(
                     registryState = RegistryLoadState.Ready(synced),
                     activeSlot = if (removedActive) null else state.activeSlot,
                     activeFlowerScene = if (removedActive) null else state.activeFlowerScene,
+                    activeMaleReproScene = if (removedActive) null else state.activeMaleReproScene,
+                    activeFemaleReproScene = if (removedActive) null else state.activeFemaleReproScene,
+                    activeMenstrualScene = if (removedActive) null else state.activeMenstrualScene,
+                    isMenstrualPlaying = if (removedActive) false else state.isMenstrualPlaying,
                     destination = if (removedActive) AppDestination.LIBRARY else state.destination,
                     slotEditor = null,
                     statusMessage = "Removed slot: ${slot.name}",
@@ -549,13 +800,19 @@ class Bio3DViewModel(
     }
 
     fun resetCamera() {
-        val isFlower = _uiState.value.activeFlowerScene != null
+        stopMenstrualPlayback()
+        val hasScene = _uiState.value.hasInteractive3DScene
+        val isMenstrual = _uiState.value.activeMenstrualScene != null
         _uiState.update {
             it.copy(
-                camera = if (isFlower) ViewportCameraState.DEFAULT else ViewportCameraState.PLACEHOLDER_DEFAULT,
-                explodeFraction = if (isFlower) 0f else it.explodeFraction,
+                camera = if (hasScene) ViewportCameraState.DEFAULT else ViewportCameraState.PLACEHOLDER_DEFAULT,
+                explodeFraction = if (hasScene) 0f else it.explodeFraction,
+                menstrualDay = if (isMenstrual) 14f else it.menstrualDay,
+                selectedMenstrualBand = if (isMenstrual) null else it.selectedMenstrualBand,
                 selectedFlowerPart = null,
-                statusMessage = "View reset.",
+                selectedMaleReproPart = null,
+                selectedFemaleReproPart = null,
+                statusMessage = if (isMenstrual) "Reset to Day 14 (Ovulation)." else "View reset.",
             )
         }
     }
@@ -592,6 +849,7 @@ class Bio3DViewModel(
     }
 
     fun onActivityPaused() {
+        stopMenstrualPlayback()
         memoryManager.pauseRenderLoop(reason = "App paused")
     }
 
@@ -599,10 +857,25 @@ class Bio3DViewModel(
         _uiState.update { it.copy(statusMessage = null) }
     }
 
+    private fun disposeActiveScenesInMemory(reason: String) {
+        activeLoadJob?.cancel()
+        activeLoadJob = null
+        stopMenstrualPlayback()
+        _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeMaleReproScene?.disposeAll()
+        _uiState.value.activeFemaleReproScene?.disposeAll()
+        _uiState.value.activeMenstrualScene?.disposeAll()
+        memoryManager.disposeActiveScene(reason = reason, requestGcHint = false)
+    }
+
     private fun disposeActiveAndSync(reason: String, requestGcHint: Boolean = false) {
         activeLoadJob?.cancel()
         activeLoadJob = null
+        stopMenstrualPlayback()
         _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeMaleReproScene?.disposeAll()
+        _uiState.value.activeFemaleReproScene?.disposeAll()
+        _uiState.value.activeMenstrualScene?.disposeAll()
         memoryManager.disposeActiveScene(reason = reason, requestGcHint = requestGcHint)
         syncRegistryLoadedState(null)
     }
@@ -616,7 +889,11 @@ class Bio3DViewModel(
 
     override fun onCleared() {
         activeLoadJob?.cancel()
+        menstrualPlayJob?.cancel()
         _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeMaleReproScene?.disposeAll()
+        _uiState.value.activeFemaleReproScene?.disposeAll()
+        _uiState.value.activeMenstrualScene?.disposeAll()
         memoryManager.disposeActiveScene(reason = "ViewModel cleared", requestGcHint = false)
         super.onCleared()
     }

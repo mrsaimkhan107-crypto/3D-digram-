@@ -283,7 +283,12 @@ fun SlotWireframeGlyph(
             drawLine(accentSub.copy(alpha = 0.2f), Offset(cx - r * 0.8f, cy + r * 0.88f), Offset(cx + r * 0.8f, cy + r * 0.88f), 1.dp.toPx())
 
             when (glyph) {
+                "menstrual_cycle" -> drawMenstrualCycleWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "female_repro" -> drawFemaleReproWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "male_repro" -> drawMaleReproWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "flower" -> drawFlowerWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "physics" -> drawPhysicsWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "chemistry" -> drawChemistryWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "plant_cell" -> drawPlantCellWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "animal_cell" -> drawAnimalCellWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "neuron" -> drawNeuronWireframe(cx, cy, r, accent, accentSub, stroke, thin)
@@ -296,6 +301,140 @@ fun SlotWireframeGlyph(
             }
         }
     }
+}
+
+private fun DrawScope.drawMaleReproWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Urinary bladder dome (sage-green)
+    drawOval(Color(0xFF7DAE8A).copy(alpha = 0.85f), Offset(cx - r * 0.28f, cy - r * 0.72f), Size(r * 0.68f, r * 0.44f), style = stroke)
+    // Prostate beneath bladder (lavender)
+    drawCircle(Color(0xFFA78BFA).copy(alpha = 0.9f), radius = r * 0.16f, center = Offset(cx + r * 0.08f, cy - r * 0.12f), style = stroke)
+    // Vas deferens looping path (rose-magenta)
+    val vas = Path().apply {
+        moveTo(cx - r * 0.18f, cy + r * 0.42f)
+        cubicTo(cx - r * 0.42f, cy - r * 0.45f, cx + r * 0.22f, cy - r * 0.95f, cx + r * 0.42f, cy - r * 0.22f)
+    }
+    drawPath(vas, Color(0xFFE879B8), style = thin)
+    // Testis + Scrotum pouch
+    drawOval(Color(0xFFD6A888).copy(alpha = 0.85f), Offset(cx - r * 0.34f, cy + r * 0.26f), Size(r * 0.36f, r * 0.46f), style = stroke)
+    drawCircle(Color(0xFFF2C94C), radius = r * 0.08f, center = Offset(cx - r * 0.16f, cy + r * 0.24f))
+    // Penis / urethra curve
+    val shaft = Path().apply {
+        moveTo(cx + r * 0.06f, cy + r * 0.02f)
+        cubicTo(cx - r * 0.56f, cy + r * 0.06f, cx - r * 0.78f, cy + r * 0.36f, cx - r * 0.66f, cy + r * 0.58f)
+    }
+    drawPath(shaft, Color(0xFFE58C8A), style = stroke)
+    // Seminal vesicle & bulbourethral dots
+    drawCircle(Color(0xFFF5B841), radius = r * 0.07f, center = Offset(cx + r * 0.46f, cy - r * 0.26f))
+    drawCircle(sub, radius = r * 0.055f, center = Offset(cx + r * 0.24f, cy + r * 0.06f))
+}
+
+private fun DrawScope.drawMenstrualCycleWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    val lhGold = Color(0xFFF5C94C)
+    val estPink = Color(0xFFF06A9E)
+    val progGreen = Color(0xFF4ADE80)
+    // LH Surge curve with sharp Day 14 center peak
+    val lhPath = Path().apply {
+        moveTo(cx - r * 0.88f, cy - r * 0.10f)
+        lineTo(cx - r * 0.18f, cy - r * 0.10f)
+        lineTo(cx, cy - r * 0.72f)
+        lineTo(cx + r * 0.18f, cy - r * 0.10f)
+        lineTo(cx + r * 0.88f, cy - r * 0.10f)
+    }
+    drawPath(lhPath, lhGold, style = stroke)
+    // Vertical Day 14 beam
+    drawLine(lhGold.copy(alpha = 0.55f), Offset(cx, cy - r * 0.76f), Offset(cx, cy + r * 0.54f), thin.width)
+    // Estrogen & Progesterone lower curves
+    val estPath = Path().apply {
+        moveTo(cx - r * 0.88f, cy + r * 0.30f)
+        cubicTo(cx - r * 0.42f, cy + r * 0.28f, cx - r * 0.22f, cy - r * 0.04f, cx - r * 0.08f, cy + r * 0.18f)
+        cubicTo(cx + r * 0.18f, cy + r * 0.36f, cx + r * 0.48f, cy + r * 0.14f, cx + r * 0.88f, cy + r * 0.32f)
+    }
+    drawPath(estPath, estPink, style = thin)
+    val progPath = Path().apply {
+        moveTo(cx - r * 0.88f, cy + r * 0.46f)
+        lineTo(cx, cy + r * 0.46f)
+        cubicTo(cx + r * 0.24f, cy + r * 0.02f, cx + r * 0.58f, cy + r * 0.02f, cx + r * 0.88f, cy + r * 0.46f)
+    }
+    drawPath(progPath, progGreen, style = thin)
+    drawCircle(sub, radius = r * 0.08f, center = Offset(cx, cy - r * 0.72f))
+    drawCircle(accent.copy(alpha = 0.7f), radius = r * 0.06f, center = Offset(cx, cy + r * 0.46f))
+}
+
+private fun DrawScope.drawFemaleReproWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    val uterineRose = Color(0xFFD97B74)
+    val ovaryCream = Color(0xFFF3D4BE)
+    // Uterus inverted-pear body
+    val uterus = Path().apply {
+        moveTo(cx - r * 0.14f, cy + r * 0.16f)
+        cubicTo(cx - r * 0.24f, cy - r * 0.18f, cx - r * 0.42f, cy - r * 0.44f, cx, cy - r * 0.50f)
+        cubicTo(cx + r * 0.42f, cy - r * 0.44f, cx + r * 0.24f, cy - r * 0.18f, cx + r * 0.14f, cy + r * 0.16f)
+    }
+    drawPath(uterus, uterineRose.copy(alpha = 0.92f), style = stroke)
+    // Inner cavity V-shape
+    val cavity = Path().apply {
+        moveTo(cx - r * 0.16f, cy - r * 0.26f)
+        lineTo(cx, cy + r * 0.06f)
+        lineTo(cx + r * 0.16f, cy - r * 0.26f)
+    }
+    drawPath(cavity, Color(0xFFB85258), style = thin)
+    // Vaginal canal & cervix
+    drawLine(uterineRose.copy(alpha = 0.85f), Offset(cx - r * 0.12f, cy + r * 0.16f), Offset(cx - r * 0.12f, cy + r * 0.62f), thin.width)
+    drawLine(uterineRose.copy(alpha = 0.85f), Offset(cx + r * 0.12f, cy + r * 0.16f), Offset(cx + r * 0.12f, cy + r * 0.62f), thin.width)
+    // Bilateral Fallopian tubes curving over ovaries
+    for (side in listOf(-1f, 1f)) {
+        val tube = Path().apply {
+            moveTo(cx + side * r * 0.28f, cy - r * 0.36f)
+            cubicTo(
+                cx + side * r * 0.66f, cy - r * 0.58f,
+                cx + side * r * 0.92f, cy - r * 0.36f,
+                cx + side * r * 0.82f, cy - r * 0.06f,
+            )
+        }
+        drawPath(tube, uterineRose, style = stroke)
+        // Ovarian ligament
+        drawLine(sub, Offset(cx + side * r * 0.24f, cy - r * 0.18f), Offset(cx + side * r * 0.58f, cy - r * 0.08f), thin.width)
+        // Almond-shaped ovary
+        drawOval(
+            ovaryCream,
+            Offset(cx + side * r * 0.66f - r * 0.14f, cy - r * 0.08f - r * 0.09f),
+            Size(r * 0.28f, r * 0.18f),
+            style = stroke,
+        )
+    }
+    drawCircle(accent.copy(alpha = 0.7f), radius = r * 0.05f, center = Offset(cx, cy - r * 0.34f))
+}
+
+private fun DrawScope.drawPhysicsWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    listOf(0f, 60f, 120f).forEach { deg ->
+        rotate(deg, Offset(cx, cy)) {
+            drawOval(sub, Offset(cx - r * 0.85f, cy - r * 0.34f), Size(r * 1.7f, r * 0.68f), style = thin)
+        }
+    }
+    drawCircle(accent, radius = r * 0.16f, center = Offset(cx, cy), style = stroke)
+}
+
+private fun DrawScope.drawChemistryWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    val flask = Path().apply {
+        moveTo(cx - r * 0.2f, cy - r * 0.68f)
+        lineTo(cx - r * 0.2f, cy - r * 0.18f)
+        lineTo(cx - r * 0.68f, cy + r * 0.62f)
+        lineTo(cx + r * 0.68f, cy + r * 0.62f)
+        lineTo(cx + r * 0.2f, cy - r * 0.18f)
+        lineTo(cx + r * 0.2f, cy - r * 0.68f)
+        close()
+    }
+    drawPath(flask, accent, style = stroke)
+    drawLine(sub, Offset(cx - r * 0.42f, cy + r * 0.2f), Offset(cx + r * 0.42f, cy + r * 0.2f), thin.width)
 }
 
 private fun DrawScope.drawFlowerWireframe(

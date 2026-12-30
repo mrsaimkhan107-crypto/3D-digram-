@@ -31,9 +31,13 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Biotech
+import androidx.compose.material.icons.outlined.BlurCircular
+import androidx.compose.material.icons.outlined.Eco
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -85,7 +89,7 @@ fun LibraryScreen(
     uiState: Bio3DUiState,
     memorySnapshot: MemorySnapshot,
     showInlineSafetyBadge: Boolean,
-    onCategorySelected: (ModelCategory?) -> Unit,
+    onCategorySelected: (ModelCategory) -> Unit,
     onSearchQueryChanged: (String) -> Unit,
     onLayoutModeChanged: (LibraryLayoutMode) -> Unit,
     onSlotClicked: (ModelSlot) -> Unit,
@@ -280,19 +284,17 @@ fun LibraryScreen(
                 }
 
                 is RegistryLoadState.Ready -> {
+                    val activeFolder = uiState.selectedCategory
                     val filtered = uiState.filteredModels
                     if (filtered.isEmpty()) {
-                        EmptySearchState(
-                            onResetFilter = {
-                                onCategorySelected(null)
-                                onSearchQueryChanged("")
-                            },
+                        EmptyFolderState(
+                            folder = activeFolder,
+                            isSearchFiltered = uiState.searchQuery.isNotBlank(),
+                            onAddSlot = onAddSlot,
+                            onClearSearch = { onSearchQueryChanged("") },
                             modifier = Modifier.fillMaxSize(),
                         )
                     } else {
-                        val grouped = filtered.groupBy { it.category }
-                        val orderedCategories = ModelCategory.entries.filter { grouped.containsKey(it) }
-
                         LazyColumn(
                             modifier = Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(
@@ -303,47 +305,44 @@ fun LibraryScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
-                            orderedCategories.forEach { category ->
-                                val slots = grouped[category].orEmpty()
-                                item(key = "header_${category.name}") {
-                                    CategorySectionHeader(
-                                        title = category.label,
-                                        count = slots.size,
-                                        readyCount = slots.count { it.isReady },
+                            item(key = "header_${activeFolder.name}") {
+                                CategorySectionHeader(
+                                    title = activeFolder.label,
+                                    count = filtered.size,
+                                    readyCount = filtered.count { it.isReady },
+                                )
+                            }
+
+                            if (uiState.layoutMode == LibraryLayoutMode.LIST) {
+                                items(filtered, key = { it.id }) { slot ->
+                                    ModelSlotListRow(
+                                        slot = slot,
+                                        isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
+                                        onClick = { onSlotClicked(slot) },
+                                        onEdit = { onEditSlot(slot) },
                                     )
                                 }
-
-                                if (uiState.layoutMode == LibraryLayoutMode.LIST) {
-                                    items(slots, key = { it.id }) { slot ->
-                                        ModelSlotListRow(
-                                            slot = slot,
-                                            isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
-                                            onClick = { onSlotClicked(slot) },
-                                            onEdit = { onEditSlot(slot) },
-                                        )
-                                    }
-                                } else {
-                                    val chunked = slots.chunked(columns)
-                                    items(
-                                        items = chunked,
-                                        key = { row -> "${category.name}_${row.joinToString("_") { it.id }}" },
-                                    ) { rowSlots ->
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        ) {
-                                            rowSlots.forEach { slot ->
-                                                ModelSlotGridCard(
-                                                    slot = slot,
-                                                    isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
-                                                    onClick = { onSlotClicked(slot) },
-                                                    onEdit = { onEditSlot(slot) },
-                                                    modifier = Modifier.weight(1f),
-                                                )
-                                            }
-                                            repeat(columns - rowSlots.size) {
-                                                Spacer(modifier = Modifier.weight(1f))
-                                            }
+                            } else {
+                                val chunked = filtered.chunked(columns)
+                                items(
+                                    items = chunked,
+                                    key = { row -> "${activeFolder.name}_${row.joinToString("_") { it.id }}" },
+                                ) { rowSlots ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        rowSlots.forEach { slot ->
+                                            ModelSlotGridCard(
+                                                slot = slot,
+                                                isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
+                                                onClick = { onSlotClicked(slot) },
+                                                onEdit = { onEditSlot(slot) },
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                        }
+                                        repeat(columns - rowSlots.size) {
+                                            Spacer(modifier = Modifier.weight(1f))
                                         }
                                     }
                                 }
@@ -473,62 +472,65 @@ private fun LayoutModeToggle(
 private fun CategoryFilterStrip(
     models: List<ModelSlot>,
     selected: ModelCategory?,
-    onSelect: (ModelCategory?) -> Unit,
+    onSelect: (ModelCategory) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    val active = selected ?: ModelCategory.ZOOLOGY
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        FilterPillChip(
-            label = "${stringResource(R.string.category_all)} • ${models.size}",
-            selected = selected == null,
-            onClick = { onSelect(null) },
-            testTag = "filter_all",
-        )
         ModelCategory.entries.forEach { category ->
             val count = models.count { it.category == category }
-            FilterPillChip(
-                label = "${category.label} • $count",
-                selected = selected == category,
-                onClick = { onSelect(category) },
-                testTag = "filter_${category.name.lowercase()}",
-            )
+            val isSelected = active == category
+            val icon = folderIconFor(category)
+            Surface(
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(role = Role.Tab) { onSelect(category) }
+                    .testTag("folder_tab_${category.name.lowercase()}"),
+                shape = RoundedCornerShape(12.dp),
+                color = if (isSelected) BioTealContainer else ObsidianSurface,
+                border = BorderStroke(
+                    width = if (isSelected) 1.5.dp else 1.dp,
+                    color = if (isSelected) BioTeal else ObsidianOutline,
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isSelected) BioTeal else SlateLight,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = "${category.label} [$count]",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) BioTeal else IceWhite,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }
 
-@Composable
-private fun FilterPillChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    Surface(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(role = Role.Tab, onClick = onClick)
-            .testTag(testTag),
-        shape = RoundedCornerShape(10.dp),
-        color = if (selected) BioTealContainer else ObsidianSurface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (selected) BioTeal else ObsidianOutline,
-        ),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = if (selected) BioTeal else SlateLight,
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-        )
+fun folderIconFor(category: ModelCategory): androidx.compose.ui.graphics.vector.ImageVector =
+    when (category) {
+        ModelCategory.PHYSICS -> Icons.Outlined.BlurCircular
+        ModelCategory.CHEMISTRY -> Icons.Outlined.Science
+        ModelCategory.BOTANY -> Icons.Outlined.Eco
+        ModelCategory.ZOOLOGY -> Icons.Outlined.Biotech
     }
-}
 
 @Composable
 private fun CategorySectionHeader(
@@ -830,38 +832,71 @@ private fun ModelSlotListRow(
 }
 
 @Composable
-private fun EmptySearchState(
-    onResetFilter: () -> Unit,
+private fun EmptyFolderState(
+    folder: ModelCategory,
+    isSearchFiltered: Boolean,
+    onAddSlot: () -> Unit,
+    onClearSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.padding(32.dp), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Inventory2,
+                imageVector = if (isSearchFiltered) Icons.Outlined.Inventory2 else folderIconFor(folder),
                 contentDescription = null,
-                tint = SlateMuted,
-                modifier = Modifier.size(36.dp),
+                tint = BioTeal.copy(alpha = 0.78f),
+                modifier = Modifier.size(40.dp),
             )
             Text(
-                text = stringResource(R.string.empty_search_title),
+                text = if (isSearchFiltered) {
+                    stringResource(R.string.empty_search_title)
+                } else {
+                    "${folder.label} folder is empty"
+                },
                 style = MaterialTheme.typography.titleMedium,
                 color = IceWhite,
             )
             Text(
-                text = stringResource(R.string.empty_search_hint),
+                text = if (isSearchFiltered) {
+                    stringResource(R.string.empty_search_hint)
+                } else {
+                    "Add a custom .glb slot to ${folder.label} on demand."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = SlateMuted,
             )
-            OutlinedButton(
-                onClick = onResetFilter,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, BioTeal),
-                modifier = Modifier.testTag("reset_filter_button"),
-            ) {
-                Text("Show All Slots", color = BioTeal)
+            if (isSearchFiltered) {
+                OutlinedButton(
+                    onClick = onClearSearch,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, BioTeal),
+                    modifier = Modifier.testTag("reset_filter_button"),
+                ) {
+                    Text("Clear Search", color = BioTeal)
+                }
+            } else {
+                Button(
+                    onClick = onAddSlot,
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = BioTeal,
+                        contentColor = ObsidianVoid,
+                    ),
+                    modifier = Modifier
+                        .height(48.dp)
+                        .testTag("empty_folder_add_slot"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Add ${folder.label} Slot")
+                }
             }
         }
     }

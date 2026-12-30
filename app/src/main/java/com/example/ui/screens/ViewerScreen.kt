@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -32,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.GridOn
@@ -67,10 +71,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.MemorySnapshot
+import com.example.core.ModelCategory
 import com.example.ui.Bio3DUiState
 import com.example.ui.ViewportCameraState
+import com.example.ui.components.FemaleRepro3DViewport
+import com.example.ui.components.FemaleReproPartId
 import com.example.ui.components.Flower3DViewport
 import com.example.ui.components.FlowerPartId
+import com.example.ui.components.MaleRepro3DViewport
+import com.example.ui.components.MaleReproPartId
+import com.example.ui.components.MenstrualBandId
+import com.example.ui.components.MenstrualCycleEngine
+import com.example.ui.components.MenstrualCycleViewport
+import kotlin.math.roundToInt
 import com.example.ui.theme.BioCyan
 import com.example.ui.theme.BioTeal
 import com.example.ui.theme.BioTealContainer
@@ -107,6 +120,12 @@ fun ViewerScreen(
     onExplodeChanged: (Float) -> Unit,
     onToggleWireframe: () -> Unit,
     onSelectFlowerPart: (FlowerPartId?) -> Unit,
+    onSelectMaleReproPart: (MaleReproPartId?) -> Unit,
+    onSelectFemaleReproPart: (FemaleReproPartId?) -> Unit,
+    onMenstrualDayChanged: (Float) -> Unit,
+    onToggleMenstrualPlayback: () -> Unit,
+    onSelectMenstrualBand: (MenstrualBandId?) -> Unit,
+    onSelectFolder: (ModelCategory) -> Unit,
     onToggleDrawer: () -> Unit,
     onNoteChanged: (String) -> Unit,
     onInspectMemory: () -> Unit,
@@ -117,6 +136,11 @@ fun ViewerScreen(
 
     val activeSlot = uiState.activeSlot
     val flowerScene = uiState.activeFlowerScene
+    val maleReproScene = uiState.activeMaleReproScene
+    val femaleReproScene = uiState.activeFemaleReproScene
+    val menstrualScene = uiState.activeMenstrualScene
+    val has3DScene = flowerScene != null || maleReproScene != null ||
+        femaleReproScene != null || menstrualScene != null
 
     BoxWithConstraints(
         modifier = modifier
@@ -128,6 +152,40 @@ fun ViewerScreen(
         if (activeSlot == null) {
             EmptyViewerStage(
                 onBrowseLibrary = onBack,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (menstrualScene != null) {
+            MenstrualCycleViewport(
+                sceneData = menstrualScene,
+                selectedDay = uiState.menstrualDay,
+                wireframeMode = uiState.wireframeMode,
+                selectedBand = uiState.selectedMenstrualBand,
+                onDayChanged = onMenstrualDayChanged,
+                onSelectBand = onSelectMenstrualBand,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (femaleReproScene != null) {
+            FemaleRepro3DViewport(
+                sceneData = femaleReproScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedFemaleReproPart,
+                onSelectPart = onSelectFemaleReproPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (maleReproScene != null) {
+            MaleRepro3DViewport(
+                sceneData = maleReproScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedMaleReproPart,
+                onSelectPart = onSelectMaleReproPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (flowerScene != null) {
@@ -251,7 +309,7 @@ fun ViewerScreen(
 
                         Text(
                             text = if (activeSlot != null) {
-                                "Bio3D Vault • ${activeSlot.name}"
+                                "Bio3D Vault • ${activeSlot.category.label} • ${activeSlot.name}"
                             } else {
                                 "Bio3D Vault • Stage"
                             },
@@ -264,7 +322,6 @@ fun ViewerScreen(
                         )
 
                         if (activeSlot != null) {
-                            // Reset View
                             ToolbarActionChip(
                                 icon = Icons.Filled.Refresh,
                                 label = if (wideToolbar) "Reset View" else null,
@@ -274,8 +331,47 @@ fun ViewerScreen(
                                 testTag = "viewer_reset_camera_button",
                             )
 
-                            if (flowerScene != null && wideToolbar) {
-                                // Inline Explode/Layers slider on tablet landscape
+                            if (menstrualScene != null && wideToolbar) {
+                                val dayInt = uiState.menstrualDay.roundToInt().coerceIn(1, 28)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                ) {
+                                    IconButton(
+                                        onClick = onToggleMenstrualPlayback,
+                                        modifier = Modifier.testTag("cycle_play_pause_button"),
+                                    ) {
+                                        Icon(
+                                            imageVector = if (uiState.isMenstrualPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                            contentDescription = if (uiState.isMenstrualPlaying) "Pause Cycle" else "Play Cycle",
+                                            tint = if (uiState.isMenstrualPlaying) Color(0xFFF5C94C) else BioCyan,
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = "Day $dayInt / Play",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = IceWhite,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Slider(
+                                            value = uiState.menstrualDay,
+                                            onValueChange = onMenstrualDayChanged,
+                                            valueRange = 1f..28f,
+                                            modifier = Modifier
+                                                .width(126.dp)
+                                                .height(24.dp)
+                                                .testTag("cycle_day_slider"),
+                                            colors = SliderDefaults.colors(
+                                                thumbColor = Color(0xFFF5C94C),
+                                                activeTrackColor = BioCyan,
+                                                inactiveTrackColor = ObsidianOutline,
+                                            ),
+                                        )
+                                    }
+                                }
+                            } else if (has3DScene && wideToolbar) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -296,7 +392,7 @@ fun ViewerScreen(
                                         value = uiState.explodeFraction,
                                         onValueChange = onExplodeChanged,
                                         modifier = Modifier
-                                            .width(120.dp)
+                                            .width(110.dp)
                                             .testTag("explode_slider"),
                                         colors = SliderDefaults.colors(
                                             thumbColor = BioCyan,
@@ -304,10 +400,15 @@ fun ViewerScreen(
                                             inactiveTrackColor = ObsidianOutline,
                                         ),
                                     )
+                                    Text(
+                                        text = "${(uiState.explodeFraction * 100).toInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = BioCyan,
+                                    )
                                 }
                             }
 
-                            if (flowerScene != null) {
+                            if (has3DScene) {
                                 ToolbarActionChip(
                                     icon = Icons.Outlined.GridOn,
                                     label = if (wideToolbar) "Wireframe" else null,
@@ -351,8 +452,47 @@ fun ViewerScreen(
                         }
                     }
 
-                    // Compact secondary row for Explode/Layers slider on narrow portrait screens
-                    if (flowerScene != null && !wideToolbar) {
+                    // Compact secondary row for Day/Play or Explode slider on narrow portrait screens
+                    if (menstrualScene != null && !wideToolbar) {
+                        val dayInt = uiState.menstrualDay.roundToInt().coerceIn(1, 28)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            IconButton(
+                                onClick = onToggleMenstrualPlayback,
+                                modifier = Modifier.testTag("cycle_play_pause_button_compact"),
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isMenstrualPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                    contentDescription = if (uiState.isMenstrualPlaying) "Pause Cycle" else "Play Cycle",
+                                    tint = if (uiState.isMenstrualPlaying) Color(0xFFF5C94C) else BioCyan,
+                                )
+                            }
+                            Text(
+                                text = "Day $dayInt",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFF5C94C),
+                                fontWeight = FontWeight.Bold,
+                            )
+                            Slider(
+                                value = uiState.menstrualDay,
+                                onValueChange = onMenstrualDayChanged,
+                                valueRange = 1f..28f,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("cycle_day_slider_compact"),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color(0xFFF5C94C),
+                                    activeTrackColor = BioCyan,
+                                    inactiveTrackColor = ObsidianOutline,
+                                ),
+                            )
+                        }
+                    } else if (has3DScene && !wideToolbar) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -393,32 +533,82 @@ fun ViewerScreen(
                 }
             }
 
-            // Compact top-right Active Memory telemetry pill matching reference image
+            // Secondary row: 4-folder pill bar (wide) + Active Memory pill
             if (activeSlot != null) {
-                Surface(
+                Row(
                     modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(top = 8.dp, end = 12.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button, onClick = onInspectMemory)
-                        .testTag("viewer_memory_badge"),
-                    shape = RoundedCornerShape(8.dp),
-                    color = ObsidianSurface.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, ObsidianOutline),
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val usedMb = memorySnapshot.runtimeHeap.usedMb
-                    Text(
-                        text = String.format(
-                            Locale.US,
-                            "ACTIVE MEMORY: %.1f MB  •  LOAD: %d/1  •  LOOP: %s",
-                            usedMb,
-                            memorySnapshot.loadedModelCount,
-                            if (memorySnapshot.renderLoopActive) "ON" else "STOP",
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (memorySnapshot.loadedModelCount > 0) SlateLight else StatusDanger,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    )
+                    if (wideToolbar) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ModelCategory.entries.forEach { cat ->
+                                val count = uiState.allModels.count { it.category == cat }
+                                val isCurrent = activeSlot.category == cat
+                                Surface(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable(role = Role.Tab) { onSelectFolder(cat) }
+                                        .testTag("viewer_folder_${cat.name.lowercase()}"),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (isCurrent) BioTealContainer else ObsidianSurface.copy(alpha = 0.85f),
+                                    border = BorderStroke(1.dp, if (isCurrent) BioTeal else ObsidianOutline),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = folderIconFor(cat),
+                                            contentDescription = null,
+                                            tint = if (isCurrent) BioTeal else SlateLight,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = if (isCurrent) "${cat.label} [$count] • Active" else "${cat.label} [$count]",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (isCurrent) BioTeal else SlateLight,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button, onClick = onInspectMemory)
+                            .testTag("viewer_memory_badge"),
+                        shape = RoundedCornerShape(8.dp),
+                        color = ObsidianSurface.copy(alpha = 0.88f),
+                        border = BorderStroke(1.dp, ObsidianOutline),
+                    ) {
+                        val usedMb = memorySnapshot.runtimeHeap.usedMb
+                        Text(
+                            text = String.format(
+                                Locale.US,
+                                "ACTIVE MEMORY: %.1f MB  •  LOAD: %d/1  •  LOOP: %s",
+                                usedMb,
+                                memorySnapshot.loadedModelCount,
+                                if (memorySnapshot.renderLoopActive) "ON" else "STOP",
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (memorySnapshot.loadedModelCount > 0) SlateLight else StatusDanger,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
         }
@@ -488,11 +678,174 @@ fun ViewerScreen(
                             modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(
-                                text = activeSlot.description,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SlateLight,
-                            )
+                            val selectedFemaleRepro = uiState.selectedFemaleReproPart
+                            val selectedRepro = uiState.selectedMaleReproPart
+                            val selectedFlower = uiState.selectedFlowerPart
+
+                            if (menstrualScene != null) {
+                                val dayInt = uiState.menstrualDay.roundToInt().coerceIn(1, 28)
+                                val phase = MenstrualCycleEngine.phaseForDay(dayInt)
+                                val note = MenstrualCycleEngine.ncertNoteFor(dayInt, uiState.selectedMenstrualBand)
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = phase.bannerColor.copy(alpha = 0.55f),
+                                    border = BorderStroke(1.dp, phase.accentColor.copy(alpha = 0.72f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("menstrual_ncert_note_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(phase.accentColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "Day $dayInt • ${phase.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = phase.accentColor,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = note,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedFemaleRepro != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("female_repro_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedFemaleRepro.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedFemaleRepro.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedFemaleRepro.ncertFunction,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedRepro != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("repro_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedRepro.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedRepro.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedRepro.ncertFunction,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedFlower != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = "${selectedFlower.title} — ${selectedFlower.subtitle}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = BioTeal,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                        Text(
+                                            text = selectedFlower.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = IceWhite,
+                                        )
+                                    }
+                                }
+                            } else if (femaleReproScene != null) {
+                                Text(
+                                    text = "Primary sex organs (ovaries) produce female gametes & hormones. Accessory ducts include oviducts (fallopian tubes), uterus, and vagina. Fertilization takes place at the ampullary-isthmic junction. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (maleReproScene != null) {
+                                Text(
+                                    text = "Accessory ducts pathway: Testis → Rete Testis → Vasa Efferentia → Epididymis → Vas Deferens → Ejaculatory Duct → Urethra. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else {
+                                Text(
+                                    text = activeSlot.description,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            }
+
                             Text(
                                 text = "Source: ${activeSlot.modelPath.ifBlank { "(placeholder)" }} • " +
                                     "geo:${memorySnapshot.activeGeometries} mat:${memorySnapshot.activeMaterials} tex:${memorySnapshot.activeTextures}",
