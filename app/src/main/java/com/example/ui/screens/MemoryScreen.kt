@@ -372,6 +372,26 @@ private fun ActiveSceneCard(
                 overflow = TextOverflow.Ellipsis,
             )
 
+            if (hasScene) {
+                val pathDisplay = snapshot.activeModelPath?.ifBlank { "(empty placeholder path)" } ?: "(empty)"
+                Text(
+                    text = "Path: $pathDisplay",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = SlateLight,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (!snapshot.activeLoadDetail.isNullOrBlank()) {
+                    Text(
+                        text = snapshot.activeLoadDetail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BioTeal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

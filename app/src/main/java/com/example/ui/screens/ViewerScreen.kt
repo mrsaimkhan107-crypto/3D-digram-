@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,12 +33,19 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.ViewInAr
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,61 +67,82 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.MemorySnapshot
-import com.example.ui.AppDestination
 import com.example.ui.Bio3DUiState
 import com.example.ui.ViewportCameraState
-import com.example.ui.components.TopCornerStatusPill
+import com.example.ui.components.Flower3DViewport
+import com.example.ui.components.FlowerPartId
 import com.example.ui.theme.BioCyan
 import com.example.ui.theme.BioTeal
 import com.example.ui.theme.BioTealContainer
 import com.example.ui.theme.IceWhite
 import com.example.ui.theme.ObsidianBase
 import com.example.ui.theme.ObsidianOutline
+import com.example.ui.theme.ObsidianRail
 import com.example.ui.theme.ObsidianSurface
 import com.example.ui.theme.ObsidianSurfaceElevated
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.SlateLight
 import com.example.ui.theme.SlateMuted
-import com.example.ui.theme.StatusAmber
+import com.example.ui.theme.StatusDanger
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.sin
 
+private val DisposeCrimson = Color(0xFFD9444B)
+
 /**
- * Full-screen dark-obsidian viewport prepared for future on-demand 3D loading.
- * Uses only lightweight Compose Canvas projection (zero heavy meshes or engines).
+ * Full-screen dark-obsidian 3D viewport.
+ * Renders the interactive Angiosperm Flower cutaway for `bio3d-flower-01` or the
+ * lightweight single-slot placeholder stage for other slots.
  */
 @Composable
 fun ViewerScreen(
     uiState: Bio3DUiState,
     memorySnapshot: MemorySnapshot,
     onBack: () -> Unit,
+    onDisposeAndUnload: () -> Unit,
     onResetCamera: () -> Unit,
     onOrbitCamera: (deltaYaw: Float, deltaPitch: Float) -> Unit,
     onZoomCamera: (zoomFactor: Float) -> Unit,
+    onExplodeChanged: (Float) -> Unit,
+    onToggleWireframe: () -> Unit,
+    onSelectFlowerPart: (FlowerPartId?) -> Unit,
     onToggleDrawer: () -> Unit,
     onNoteChanged: (String) -> Unit,
     onInspectMemory: () -> Unit,
-    onClearMemory: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Hardware/gesture back explicitly disposes the active scene and exits to Library.
+    // Hardware/gesture back explicitly invokes MemoryManager cleanup before returning to Library.
     BackHandler(onBack = onBack)
 
     val activeSlot = uiState.activeSlot
+    val flowerScene = uiState.activeFlowerScene
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(ObsidianVoid)
     ) {
+        val wideToolbar = maxWidth >= 820.dp
+
         if (activeSlot == null) {
             EmptyViewerStage(
                 onBrowseLibrary = onBack,
                 modifier = Modifier.fillMaxSize(),
             )
+        } else if (flowerScene != null) {
+            Flower3DViewport(
+                sceneData = flowerScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedFlowerPart,
+                onSelectPart = onSelectFlowerPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
         } else {
-            // Interactive empty isometric placeholder viewport
             PlaceholderStageCanvas(
                 camera = uiState.camera,
                 loopActive = memorySnapshot.renderLoopActive,
@@ -132,25 +161,50 @@ fun ViewerScreen(
                     .testTag("viewer_canvas"),
             )
 
-            // Subtle centered placeholder tag (no fake anatomy mesh!)
             Column(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .padding(horizontal = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
                     shape = RoundedCornerShape(8.dp),
-                    color = BioTealContainer.copy(alpha = 0.72f),
-                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.45f)),
+                    color = BioTealContainer.copy(alpha = 0.78f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (uiState.viewerGlbVerified) BioTeal else BioTeal.copy(alpha = 0.45f),
+                    ),
                 ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (uiState.isSlotLoading) {
+                            CircularProgressIndicator(
+                                color = BioTeal,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Text(
+                            text = if (uiState.viewerGlbVerified) {
+                                "GLB LOADED • ${activeSlot.id.uppercase()}"
+                            } else {
+                                stringResource(R.string.viewer_placeholder_badge)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BioTeal,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                if (!uiState.viewerLoadMessage.isNullOrBlank()) {
                     Text(
-                        text = stringResource(R.string.viewer_placeholder_badge),
+                        text = uiState.viewerLoadMessage,
                         style = MaterialTheme.typography.labelSmall,
-                        color = BioTeal,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = IceWhite.copy(alpha = 0.9f),
                     )
                 }
                 Text(
@@ -161,231 +215,371 @@ fun ViewerScreen(
             }
         }
 
-        // Top overlay bar: Back, Reset Camera, Status Pill
-        Row(
+        // Sleek dark-obsidian top bar matching the reference screenshot
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
                 .align(Alignment.TopCenter),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Surface(
+                color = ObsidianRail.copy(alpha = 0.94f),
+                border = BorderStroke(1.dp, ObsidianOutline.copy(alpha = 0.85f)),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = ObsidianSurface.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, ObsidianOutline),
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    IconButton(
-                        onClick = onBack,
-                        modifier = Modifier.testTag("viewer_back_button"),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.viewer_back_cd),
-                            tint = IceWhite,
-                        )
-                    }
-                }
-
-                if (activeSlot != null) {
-                    Surface(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(role = Role.Button, onClick = onResetCamera)
-                            .testTag("viewer_reset_camera_button"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = ObsidianSurface.copy(alpha = 0.92f),
-                        border = BorderStroke(1.dp, ObsidianOutline),
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .height(48.dp)
-                                .padding(horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        IconButton(
+                            onClick = onBack,
+                            modifier = Modifier.testTag("viewer_back_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.viewer_reset_camera_cd),
-                                tint = BioTeal,
-                                modifier = Modifier.size(18.dp),
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.viewer_back_cd),
+                                tint = IceWhite,
+                            )
+                        }
+
+                        Text(
+                            text = if (activeSlot != null) {
+                                "Bio3D Vault • ${activeSlot.name}"
+                            } else {
+                                "Bio3D Vault • Stage"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = IceWhite,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+
+                        if (activeSlot != null) {
+                            // Reset View
+                            ToolbarActionChip(
+                                icon = Icons.Filled.Refresh,
+                                label = if (wideToolbar) "Reset View" else null,
+                                contentDescription = "Reset View",
+                                active = false,
+                                onClick = onResetCamera,
+                                testTag = "viewer_reset_camera_button",
+                            )
+
+                            if (flowerScene != null && wideToolbar) {
+                                // Inline Explode/Layers slider on tablet landscape
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 4.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.OpenInFull,
+                                        contentDescription = null,
+                                        tint = SlateLight,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = "Explode/Layers",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = IceWhite,
+                                    )
+                                    Slider(
+                                        value = uiState.explodeFraction,
+                                        onValueChange = onExplodeChanged,
+                                        modifier = Modifier
+                                            .width(120.dp)
+                                            .testTag("explode_slider"),
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = BioCyan,
+                                            activeTrackColor = BioCyan,
+                                            inactiveTrackColor = ObsidianOutline,
+                                        ),
+                                    )
+                                }
+                            }
+
+                            if (flowerScene != null) {
+                                ToolbarActionChip(
+                                    icon = Icons.Outlined.GridOn,
+                                    label = if (wideToolbar) "Wireframe" else null,
+                                    contentDescription = "Toggle Wireframe",
+                                    active = uiState.wireframeMode,
+                                    onClick = onToggleWireframe,
+                                    testTag = "wireframe_toggle_button",
+                                )
+                            }
+
+                            // Prominent crimson Dispose Model button
+                            Button(
+                                onClick = onDisposeAndUnload,
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = DisposeCrimson,
+                                    contentColor = Color.White,
+                                ),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                    horizontal = if (wideToolbar) 14.dp else 10.dp,
+                                    vertical = 0.dp,
+                                ),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .testTag("viewer_dispose_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.DeleteOutline,
+                                    contentDescription = stringResource(R.string.viewer_dispose_unload_cd),
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                if (wideToolbar) {
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = "Dispose Model",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Compact secondary row for Explode/Layers slider on narrow portrait screens
+                    if (flowerScene != null && !wideToolbar) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.OpenInFull,
+                                contentDescription = null,
+                                tint = BioCyan,
+                                modifier = Modifier.size(16.dp),
                             )
                             Text(
-                                text = stringResource(R.string.viewer_reset_camera),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = IceWhite,
-                                maxLines = 1,
+                                text = "Explode",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SlateLight,
+                            )
+                            Slider(
+                                value = uiState.explodeFraction,
+                                onValueChange = onExplodeChanged,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("explode_slider_compact"),
+                                colors = SliderDefaults.colors(
+                                    thumbColor = BioCyan,
+                                    activeTrackColor = BioCyan,
+                                    inactiveTrackColor = ObsidianOutline,
+                                ),
+                            )
+                            Text(
+                                text = "${(uiState.explodeFraction * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BioCyan,
                             )
                         }
                     }
                 }
             }
 
-            TopCornerStatusPill(
-                activeDestination = AppDestination.VIEWER,
-                loadedModelCount = memorySnapshot.loadedModelCount,
-                onInspectMemory = onInspectMemory,
-                onClearMemory = onClearMemory,
-            )
-        }
-
-        // Bottom info drawer (minimal: title + 1-line note area + lifecycle readout)
-        if (activeSlot != null) {
-            Column(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                // Lightweight camera readout pill
+            // Compact top-right Active Memory telemetry pill matching reference image
+            if (activeSlot != null) {
                 Surface(
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .padding(top = 8.dp, end = 12.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button, onClick = onInspectMemory)
+                        .testTag("viewer_memory_badge"),
                     shape = RoundedCornerShape(8.dp),
-                    color = ObsidianBase.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, ObsidianOutline.copy(alpha = 0.7f)),
+                    color = ObsidianSurface.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, ObsidianOutline),
                 ) {
+                    val usedMb = memorySnapshot.runtimeHeap.usedMb
                     Text(
                         text = String.format(
                             Locale.US,
-                            "YAW %.0f°  •  PITCH %.0f°  •  %.2f×  •  LOOP: %s",
-                            uiState.camera.yawDegrees,
-                            uiState.camera.pitchDegrees,
-                            uiState.camera.zoomScale,
-                            if (memorySnapshot.renderLoopActive) "ACTIVE" else "STOPPED",
+                            "ACTIVE MEMORY: %.1f MB  •  LOAD: %d/1  •  LOOP: %s",
+                            usedMb,
+                            memorySnapshot.loadedModelCount,
+                            if (memorySnapshot.renderLoopActive) "ON" else "STOP",
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (memorySnapshot.renderLoopActive) BioTeal else StatusAmber,
+                        color = if (memorySnapshot.loadedModelCount > 0) SlateLight else StatusDanger,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                     )
                 }
+            }
+        }
 
-                // Minimal collapsible bottom drawer
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .testTag("viewer_info_drawer"),
-                    shape = RoundedCornerShape(18.dp),
-                    color = ObsidianSurface.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, ObsidianOutline),
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+        // Bottom metadata bar + collapsible 1-line note drawer
+        if (activeSlot != null) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+                    .widthIn(max = 880.dp)
+                    .testTag("viewer_info_drawer"),
+                shape = RoundedCornerShape(12.dp),
+                color = ObsidianSurface.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, ObsidianOutline),
+            ) {
+                Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(9.dp)
-                                        .clip(CircleShape)
-                                        .background(BioTeal)
-                                )
-                                Column {
-                                    Text(
-                                        text = activeSlot.name,
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = IceWhite,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                    Text(
-                                        text = "${activeSlot.category.label} • ${activeSlot.id} • geo:${memorySnapshot.activeGeometries} mat:${memorySnapshot.activeMaterials} tex:${memorySnapshot.activeTextures}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = SlateMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                            IconButton(
-                                onClick = onToggleDrawer,
-                                modifier = Modifier.testTag("viewer_drawer_toggle"),
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.infoDrawerExpanded) {
-                                        Icons.Filled.KeyboardArrowDown
-                                    } else {
-                                        Icons.Filled.KeyboardArrowUp
-                                    },
-                                    contentDescription = stringResource(R.string.viewer_drawer_toggle_cd),
-                                    tint = SlateLight,
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Outlined.Info,
+                                contentDescription = null,
+                                tint = BioTeal,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = "Viewing: ${activeSlot.name} (${activeSlot.category.label}) • " +
+                                    "ID: ${activeSlot.id} • Size: ${activeSlot.sizeBadge} • " +
+                                    "Status: ${if (memorySnapshot.loadedModelCount > 0) "Active (1 Model Loaded)" else "Disposed (0 Loaded)"}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = IceWhite.copy(alpha = 0.92f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
-
-                        AnimatedVisibility(
-                            visible = uiState.infoDrawerExpanded,
-                            enter = expandVertically(),
-                            exit = shrinkVertically(),
+                        IconButton(
+                            onClick = onToggleDrawer,
+                            modifier = Modifier.testTag("viewer_drawer_toggle"),
                         ) {
-                            Column(
-                                modifier = Modifier.padding(top = 10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            Icon(
+                                imageVector = if (uiState.infoDrawerExpanded) {
+                                    Icons.Filled.KeyboardArrowDown
+                                } else {
+                                    Icons.Filled.KeyboardArrowUp
+                                },
+                                contentDescription = stringResource(R.string.viewer_drawer_toggle_cd),
+                                tint = SlateLight,
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = uiState.infoDrawerExpanded,
+                        enter = expandVertically(),
+                        exit = shrinkVertically(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = activeSlot.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SlateLight,
+                            )
+                            Text(
+                                text = "Source: ${activeSlot.modelPath.ifBlank { "(placeholder)" }} • " +
+                                    "geo:${memorySnapshot.activeGeometries} mat:${memorySnapshot.activeMaterials} tex:${memorySnapshot.activeTextures}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BioTeal.copy(alpha = 0.9f),
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(ObsidianBase)
+                                    .border(1.dp, ObsidianOutline, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
                                 Text(
-                                    text = activeSlot.description,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = SlateLight,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
+                                    text = "NOTE",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BioTeal,
                                 )
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(ObsidianBase)
-                                        .border(1.dp, ObsidianOutline, RoundedCornerShape(10.dp))
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.viewer_note_label).uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = BioTeal,
-                                    )
-                                    Box(
-                                        modifier = Modifier.weight(1f),
-                                        contentAlignment = Alignment.CenterStart,
-                                    ) {
-                                        if (uiState.activeSlotNote.isEmpty()) {
-                                            Text(
-                                                text = stringResource(R.string.viewer_note_placeholder),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = SlateMuted,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        BasicTextField(
-                                            value = uiState.activeSlotNote,
-                                            onValueChange = onNoteChanged,
-                                            singleLine = true,
-                                            textStyle = MaterialTheme.typography.bodySmall.copy(color = IceWhite),
-                                            cursorBrush = SolidColor(BioTeal),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("viewer_note_input"),
+                                Box(modifier = Modifier.weight(1f)) {
+                                    if (uiState.activeSlotNote.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.viewer_note_placeholder),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SlateMuted,
                                         )
                                     }
+                                    BasicTextField(
+                                        value = uiState.activeSlotNote,
+                                        onValueChange = onNoteChanged,
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodySmall.copy(color = IceWhite),
+                                        cursorBrush = SolidColor(BioTeal),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("viewer_note_input"),
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolbarActionChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String?,
+    contentDescription: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    Surface(
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag(testTag),
+        shape = RoundedCornerShape(10.dp),
+        color = if (active) BioTealContainer else ObsidianSurface,
+        border = BorderStroke(1.dp, if (active) BioTeal else ObsidianOutline),
+    ) {
+        Row(
+            modifier = Modifier
+                .height(48.dp)
+                .padding(horizontal = if (label != null) 12.dp else 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (active) BioTeal else IceWhite,
+                modifier = Modifier.size(18.dp),
+            )
+            if (label != null) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (active) BioTeal else IceWhite,
+                    maxLines = 1,
+                )
             }
         }
     }
@@ -450,10 +644,6 @@ private fun EmptyViewerStage(
     }
 }
 
-/**
- * Lightweight 3D-projected wireframe bounding box + floor grid + XYZ axes gizmo.
- * Strictly procedural Compose Canvas (no meshes, no textures, zero extra RAM).
- */
 @Composable
 private fun PlaceholderStageCanvas(
     camera: ViewportCameraState,
@@ -461,7 +651,6 @@ private fun PlaceholderStageCanvas(
     modifier: Modifier = Modifier,
 ) {
     Canvas(modifier = modifier) {
-        // Subtle radial ambient studio glow
         drawRect(
             brush = Brush.radialGradient(
                 colors = listOf(
@@ -496,28 +685,16 @@ private fun PlaceholderStageCanvas(
             )
         }
 
-        // Ground stage grid (-2..2)
         val gridExtent = 2.4f
         val steps = 8
         for (i in 0..steps) {
             val t = -gridExtent + (gridExtent * 2f * i / steps)
             val isAxis = i == steps / 2
             val gridColor = if (isAxis) BioTeal.copy(alpha = 0.25f) else ObsidianOutline.copy(alpha = 0.5f)
-            drawLine(
-                color = gridColor,
-                start = project(t, -1f, -gridExtent),
-                end = project(t, -1f, gridExtent),
-                strokeWidth = if (isAxis) 1.5.dp.toPx() else 1.dp.toPx(),
-            )
-            drawLine(
-                color = gridColor,
-                start = project(-gridExtent, -1f, t),
-                end = project(gridExtent, -1f, t),
-                strokeWidth = if (isAxis) 1.5.dp.toPx() else 1.dp.toPx(),
-            )
+            drawLine(gridColor, project(t, -1f, -gridExtent), project(t, -1f, gridExtent), if (isAxis) 1.5.dp.toPx() else 1.dp.toPx())
+            drawLine(gridColor, project(-gridExtent, -1f, t), project(gridExtent, -1f, t), if (isAxis) 1.5.dp.toPx() else 1.dp.toPx())
         }
 
-        // Empty bounding cube representing future mounted model container
         drawWireCube(
             halfExtent = 1.0f,
             yOffset = 0f,
@@ -526,7 +703,6 @@ private fun PlaceholderStageCanvas(
             project = ::project,
         )
 
-        // Subtle XYZ axes gizmo anchored at cube center
         val origin = project(0f, 0f, 0f)
         drawLine(Color(0xFFFF6B7A).copy(alpha = 0.8f), origin, project(0.75f, 0f, 0f), 2.dp.toPx(), StrokeCap.Round)
         drawLine(BioTeal.copy(alpha = 0.85f), origin, project(0f, 0.75f, 0f), 2.dp.toPx(), StrokeCap.Round)

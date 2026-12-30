@@ -26,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.ViewInAr
@@ -87,6 +89,8 @@ fun LibraryScreen(
     onSearchQueryChanged: (String) -> Unit,
     onLayoutModeChanged: (LibraryLayoutMode) -> Unit,
     onSlotClicked: (ModelSlot) -> Unit,
+    onAddSlot: () -> Unit,
+    onEditSlot: (ModelSlot) -> Unit,
     onInspectMemory: () -> Unit,
     onClearMemory: () -> Unit,
     onRetryLoad: () -> Unit,
@@ -173,7 +177,7 @@ fun LibraryScreen(
                 }
             }
 
-            // Search bar + Grid/List mode switch
+            // Search bar + Grid/List mode switch + Add Slot CTA
             val hPad = if (compactHeader) 16.dp else 24.dp
             Row(
                 modifier = Modifier
@@ -191,6 +195,37 @@ fun LibraryScreen(
                     mode = uiState.layoutMode,
                     onModeChange = onLayoutModeChanged,
                 )
+                Surface(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(role = Role.Button, onClick = onAddSlot)
+                        .testTag("add_slot_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    color = BioTealContainer,
+                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.65f)),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .padding(horizontal = if (compactHeader) 10.dp else 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = stringResource(R.string.add_slot_label),
+                            tint = BioTeal,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        if (!compactHeader) {
+                            Text(
+                                text = stringResource(R.string.add_slot_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = BioTeal,
+                            )
+                        }
+                    }
+                }
             }
 
             // Category filter pills with counts
@@ -282,8 +317,9 @@ fun LibraryScreen(
                                     items(slots, key = { it.id }) { slot ->
                                         ModelSlotListRow(
                                             slot = slot,
-                                            isLoaded = memorySnapshot.activeModelId == slot.id,
+                                            isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
                                             onClick = { onSlotClicked(slot) },
+                                            onEdit = { onEditSlot(slot) },
                                         )
                                     }
                                 } else {
@@ -299,8 +335,9 @@ fun LibraryScreen(
                                             rowSlots.forEach { slot ->
                                                 ModelSlotGridCard(
                                                     slot = slot,
-                                                    isLoaded = memorySnapshot.activeModelId == slot.id,
+                                                    isLoaded = slot.loaded || memorySnapshot.activeModelId == slot.id,
                                                     onClick = { onSlotClicked(slot) },
+                                                    onEdit = { onEditSlot(slot) },
                                                     modifier = Modifier.weight(1f),
                                                 )
                                             }
@@ -536,6 +573,7 @@ private fun ModelSlotGridCard(
     slot: ModelSlot,
     isLoaded: Boolean,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = when {
@@ -564,18 +602,21 @@ private fun ModelSlotGridCard(
                         .fillMaxWidth()
                         .height(104.dp),
                 )
-                // Top-right state dot or lock
-                if (!slot.isReady) {
+                // Top-right edit/replace button (48dp touch target)
+                IconButton(
+                    onClick = onEdit,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag("edit_slot_${slot.id}"),
+                ) {
                     Icon(
-                        imageVector = Icons.Filled.Lock,
-                        contentDescription = stringResource(R.string.slot_status_coming_soon),
-                        tint = SlateMuted.copy(alpha = 0.7f),
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .size(16.dp),
+                        imageVector = if (slot.isReady) Icons.Outlined.Edit else Icons.Filled.Lock,
+                        contentDescription = stringResource(R.string.replace_slot_cd),
+                        tint = if (slot.isReady) BioTeal else SlateMuted.copy(alpha = 0.75f),
+                        modifier = Modifier.size(16.dp),
                     )
-                } else {
+                }
+                if (slot.isReady) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -612,14 +653,20 @@ private fun ModelSlotGridCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = slot.id,
+                    text = if (slot.estimatedSize.isNotBlank() && slot.estimatedSize != "—") {
+                        "${slot.id} • ${slot.estimatedSize}"
+                    } else {
+                        slot.id
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = SlateMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = if (slot.isReady) {
+                    text = if (slot.hasModelPath) {
+                        slot.modelPath
+                    } else if (slot.isReady) {
                         stringResource(R.string.slot_status_ready)
                     } else {
                         stringResource(R.string.slot_status_coming_soon)
@@ -687,6 +734,7 @@ private fun ModelSlotListRow(
     slot: ModelSlot,
     isLoaded: Boolean,
     onClick: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     Surface(
         modifier = Modifier
@@ -725,14 +773,14 @@ private fun ModelSlotListRow(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = slot.description,
+                    text = slot.modelPath.ifBlank { slot.description },
                     style = MaterialTheme.typography.bodySmall,
-                    color = SlateMuted,
+                    color = if (slot.hasModelPath) BioTeal.copy(alpha = 0.85f) else SlateMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = "${slot.id} • ${slot.polyBudget}",
+                    text = "${slot.id} • loaded:${if (isLoaded) "1" else "0"}",
                     style = MaterialTheme.typography.labelSmall,
                     color = SlateMuted.copy(alpha = 0.85f),
                     maxLines = 1,
@@ -749,7 +797,7 @@ private fun ModelSlotListRow(
                         text = if (isLoaded) "LOADED" else "READY",
                         style = MaterialTheme.typography.labelSmall,
                         color = BioTeal,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
             } else {
@@ -762,9 +810,20 @@ private fun ModelSlotListRow(
                         text = "SOON",
                         style = MaterialTheme.typography.labelSmall,
                         color = StatusAmber.copy(alpha = 0.85f),
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                     )
                 }
+            }
+            IconButton(
+                onClick = onEdit,
+                modifier = Modifier.testTag("edit_row_${slot.id}"),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Edit,
+                    contentDescription = stringResource(R.string.replace_slot_cd),
+                    tint = SlateLight,
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }

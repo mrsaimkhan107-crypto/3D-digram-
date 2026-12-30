@@ -10,7 +10,7 @@ import java.util.Locale
 
 /**
  * Lightweight contract representing any disposable GPU/CPU resource container
- * (future 3D scene buffers, geometries, materials, textures).
+ * (single-slot .glb buffer, future geometries, materials, textures).
  */
 interface DisposableResource {
     val label: String
@@ -24,11 +24,18 @@ interface DisposableResource {
 class ActiveSceneHandle(
     val modelId: String,
     val modelName: String,
+    val modelPath: String = "",
     val mountedAtMs: Long = System.currentTimeMillis(),
 ) {
     val geometries: MutableList<DisposableResource> = mutableListOf()
     val materials: MutableList<DisposableResource> = mutableListOf()
     val textures: MutableList<DisposableResource> = mutableListOf()
+
+    @Volatile
+    var loadDetail: String = "Empty placeholder stage"
+
+    @Volatile
+    var loadedBytes: Int = 0
 
     @Volatile
     var renderLoopActive: Boolean = true
@@ -48,12 +55,13 @@ class ActiveSceneHandle(
      */
     fun disposeAll(): DisposedCounts {
         if (isDisposed) {
-            return DisposedCounts(0, 0, 0)
+            return DisposedCounts(0, 0, 0, 0)
         }
         renderLoopActive = false
         val geoCount = geometries.size
         val matCount = materials.size
         val texCount = textures.size
+        val bytesReleased = loadedBytes
 
         geometries.forEach { it.dispose() }
         materials.forEach { it.dispose() }
@@ -62,8 +70,10 @@ class ActiveSceneHandle(
         geometries.clear()
         materials.clear()
         textures.clear()
+        loadedBytes = 0
+        loadDetail = "Disposed"
         isDisposed = true
-        return DisposedCounts(geoCount, matCount, texCount)
+        return DisposedCounts(geoCount, matCount, texCount, bytesReleased)
     }
 }
 
@@ -71,6 +81,7 @@ data class DisposedCounts(
     val geometries: Int,
     val materials: Int,
     val textures: Int,
+    val bytesReleased: Int = 0,
 )
 
 enum class LifecycleEventType {
@@ -99,6 +110,9 @@ data class RuntimeHeapStats(
 data class MemorySnapshot(
     val activeModelId: String? = null,
     val activeModelName: String? = null,
+    val activeModelPath: String? = null,
+    val activeLoadDetail: String? = null,
+    val activeLoadedBytes: Int = 0,
     val loadedModelCount: Int = 0,
     val renderLoopActive: Boolean = false,
     val activeGeometries: Int = 0,
@@ -116,7 +130,7 @@ data class MemorySnapshot(
  * Designed for 4 GB RAM Android tablets:
  * - Zero auto-preloading on startup (loadedModelCount starts at 0)
  * - Strictly 0 or 1 active scene handle at a time
- * - Explicit disposal hook for scene, geometries, materials, textures, and render loop
+ * - Explicit disposal hook for scene, .glb buffer, geometries, materials, textures, and render loop
  */
 class MemoryManager(
     private val runtimeHeapReader: () -> RuntimeHeapStats = ::readRuntimeHeapStats,
@@ -132,13 +146,17 @@ class MemoryManager(
     val snapshot: StateFlow<MemorySnapshot> = _snapshot.asStateFlow()
 
     /**
-     * Mounts a lightweight empty placeholder scene for the selected slot.
+     * Mounts a single on-demand scene handle for the selected slot.
      * Any previously mounted scene is explicitly disposed BEFORE mounting the new one.
      */
-    fun mountPlaceholderScene(slot: ModelSlot): ActiveSceneHandle {
+    fun mountPlaceholderScene(
+        slot: ModelSlot,
+        loadDetail: String = "Empty placeholder stage",
+    ): ActiveSceneHandle {
         val current = activeScene
         if (current != null && !current.isDisposed && current.modelId == slot.id) {
-            refreshHeap()
+            current.loadDetail = loadDetail
+            publishState()
             return current
         }
 
@@ -149,15 +167,102 @@ class MemoryManager(
         val handle = ActiveSceneHandle(
             modelId = slot.id,
             modelName = slot.name,
-        )
+            modelPath = slot.modelPath,
+        ).also {
+            it.loadDetail = loadDetail
+        }
         activeScene = handle
 
         appendEvent(
             type = LifecycleEventType.MOUNT,
-            message = "Mounted empty placeholder: ${slot.name} (${slot.id}) • 0 meshes",
+            message = "Mounted ${slot.name} (${slot.id}) • $loadDetail",
         )
         publishState()
         return handle
+    }
+
+    /**
+     * Attaches a single loaded GLB buffer resource to the currently active scene handle.
+     * Ensures any previous geometry buffer on this handle is disposed first.
+     */
+    fun attachGlbPayload(
+        modelId: String,
+        resource: GlbBufferResource,
+        sourceType: String,
+    ) {
+        val scene = activeScene
+        if (scene == null || scene.isDisposed || scene.modelId != modelId) {
+            // Scene was already disposed while loading — release immediately!
+            resource.dispose()
+            return
+        }
+        // Clear any prior buffer before attaching the new one.
+        scene.geometries.forEach { it.dispose() }
+        scene.geometries.clear()
+        scene.geometries.add(resource)
+        scene.loadedBytes = resource.byteSize
+        val kb = resource.byteSize / 1024f
+        val headerTag = if (resource.isValidGlbHeader) "glTF v${resource.gltfVersion}" else "raw bytes"
+        scene.loadDetail = String.format(
+            Locale.US,
+            "%s • %s • %.1f KB",
+            sourceType,
+            headerTag,
+            kb,
+        )
+        appendEvent(
+            type = LifecycleEventType.MOUNT,
+            message = "Loaded ${resource.label} (${scene.loadDetail})",
+        )
+        publishState()
+    }
+
+    /**
+     * Registers procedural geometries, materials, and texture buffers into the active scene handle
+     * so disposing the model explicitly frees every attached resource before returning to Library.
+     */
+    fun attachSceneResources(
+        modelId: String,
+        geometries: List<DisposableResource>,
+        materials: List<DisposableResource>,
+        textures: List<DisposableResource>,
+        detail: String,
+        estimatedBytes: Int = 0,
+    ) {
+        val scene = activeScene
+        if (scene == null || scene.isDisposed || scene.modelId != modelId) {
+            geometries.forEach { it.dispose() }
+            materials.forEach { it.dispose() }
+            textures.forEach { it.dispose() }
+            return
+        }
+        scene.geometries.forEach { it.dispose() }
+        scene.materials.forEach { it.dispose() }
+        scene.textures.forEach { it.dispose() }
+        scene.geometries.clear()
+        scene.materials.clear()
+        scene.textures.clear()
+
+        scene.geometries.addAll(geometries)
+        scene.materials.addAll(materials)
+        scene.textures.addAll(textures)
+        scene.loadedBytes = estimatedBytes
+        scene.loadDetail = detail
+        appendEvent(
+            type = LifecycleEventType.MOUNT,
+            message = "Attached ${geometries.size} geo / ${materials.size} mat / ${textures.size} tex • $detail",
+        )
+        publishState()
+    }
+
+    /**
+     * Updates status note on the active handle (e.g., fallback placeholder message).
+     */
+    fun updateActiveLoadDetail(modelId: String, detail: String) {
+        val scene = activeScene ?: return
+        if (scene.isDisposed || scene.modelId != modelId) return
+        scene.loadDetail = detail
+        publishState()
     }
 
     /**
@@ -192,10 +297,15 @@ class MemoryManager(
                     lastDisposeReason = reason,
                 )
             }
+            val kbTag = if (counts.bytesReleased > 0) {
+                String.format(Locale.US, " • freed %.1f KB", counts.bytesReleased / 1024f)
+            } else {
+                ""
+            }
             appendEvent(
                 type = if (requestGcHint) LifecycleEventType.CLEAR_MEMORY else LifecycleEventType.DISPOSE,
                 message = "Disposed ${scene.modelName} ($reason) • " +
-                    "geo:${counts.geometries} mat:${counts.materials} tex:${counts.textures} • loop:STOP",
+                    "geo:${counts.geometries} mat:${counts.materials} tex:${counts.textures}$kbTag • loop:STOP",
             )
         } else if (requestGcHint) {
             _snapshot.update { prev ->
@@ -211,7 +321,6 @@ class MemoryManager(
         }
 
         if (requestGcHint) {
-            // Safe hint on explicit manual clear for 4 GB RAM tablets.
             System.gc()
         }
         publishState()
@@ -244,6 +353,9 @@ class MemoryManager(
             prev.copy(
                 activeModelId = if (isActive) scene?.modelId else null,
                 activeModelName = if (isActive) scene?.modelName else null,
+                activeModelPath = if (isActive) scene?.modelPath else null,
+                activeLoadDetail = if (isActive) scene?.loadDetail else null,
+                activeLoadedBytes = if (isActive) scene?.loadedBytes ?: 0 else 0,
                 loadedModelCount = if (isActive) 1 else 0,
                 renderLoopActive = isActive && (scene?.renderLoopActive == true),
                 activeGeometries = if (isActive) scene?.geometries?.size ?: 0 else 0,

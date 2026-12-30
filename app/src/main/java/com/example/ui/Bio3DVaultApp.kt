@@ -64,6 +64,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.ui.components.Bio3DVaultLogoMark
 import com.example.ui.components.OfflineSafetyBadge
+import com.example.ui.components.SlotEditorDialog
 import com.example.ui.screens.LibraryScreen
 import com.example.ui.screens.MemoryScreen
 import com.example.ui.screens.ViewerScreen
@@ -173,6 +174,8 @@ fun Bio3DVaultApp(
                                     onSearchQueryChanged = viewModel::updateSearchQuery,
                                     onLayoutModeChanged = viewModel::setLayoutMode,
                                     onSlotClicked = viewModel::openSlot,
+                                    onAddSlot = viewModel::openAddSlotDialog,
+                                    onEditSlot = viewModel::openReplaceSlotDialog,
                                     onInspectMemory = { viewModel.navigateTo(AppDestination.MEMORY) },
                                     onClearMemory = viewModel::clearMemoryAndReturnIfMounted,
                                     onRetryLoad = viewModel::loadRegistry,
@@ -184,13 +187,16 @@ fun Bio3DVaultApp(
                                     uiState = uiState,
                                     memorySnapshot = memorySnapshot,
                                     onBack = viewModel::exitViewerToLibrary,
+                                    onDisposeAndUnload = { viewModel.disposeAndReturnToLibrary() },
                                     onResetCamera = viewModel::resetCamera,
                                     onOrbitCamera = viewModel::orbitCamera,
                                     onZoomCamera = viewModel::zoomCamera,
+                                    onExplodeChanged = viewModel::setExplodeFraction,
+                                    onToggleWireframe = viewModel::toggleWireframe,
+                                    onSelectFlowerPart = viewModel::selectFlowerPart,
                                     onToggleDrawer = viewModel::toggleInfoDrawer,
                                     onNoteChanged = viewModel::updateNoteForActiveSlot,
                                     onInspectMemory = { viewModel.navigateTo(AppDestination.MEMORY) },
-                                    onClearMemory = viewModel::clearMemoryAndReturnIfMounted,
                                 )
                             }
 
@@ -206,6 +212,20 @@ fun Bio3DVaultApp(
                     }
                 }
             }
+        }
+
+        val editor = uiState.slotEditor
+        if (editor != null) {
+            val targetSlot = editor.targetSlotId?.let { targetId ->
+                uiState.allModels.firstOrNull { it.id == targetId }
+            }
+            SlotEditorDialog(
+                editor = editor,
+                onUpdate = viewModel::updateSlotEditor,
+                onSave = viewModel::saveSlotFromEditor,
+                onRemove = targetSlot?.let { slot -> { viewModel.removeSlot(slot) } },
+                onDismiss = viewModel::dismissSlotEditor,
+            )
         }
     }
 }

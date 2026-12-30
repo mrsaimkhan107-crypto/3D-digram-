@@ -1,16 +1,36 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 3,
   "registryId": "bio3d_vault_base",
   "ramTargetGb": 4,
   "autoPreload": false,
-  "categories": ["Cells", "Organs", "Systems"],
+  "categories": ["Plant Anatomy", "Cells", "Organs", "Systems"],
   "models": [
+    {
+      "id": "bio3d-flower-01",
+      "name": "Angiosperm Flower",
+      "category": "Plant Anatomy",
+      "description": "Reproductive structure showing Petals, Sepals, Stamen (Anther, Filament), Pistil/Carpel (Stigma, Style, Ovary, Ovules), Receptacle & Pedicel.",
+      "estimatedSize": "3.4 MB",
+      "isReady": true,
+      "modelSource": "assets/models/flower_anatomy.glb",
+      "modelPath": "assets/models/flower_anatomy.glb",
+      "loadState": "READY_PLACEHOLDER",
+      "loaded": false,
+      "glyph": "flower",
+      "polyBudget": "Low-Poly Cutaway",
+      "estRamMb": 3.4
+    },
     {
       "id": "cell_plant_01",
       "name": "Plant Cell",
       "category": "Cells",
-      "description": "Empty viewport slot reserved for an on-demand eukaryotic plant cell model.",
+      "description": "Primary user-configurable slot. Attach a local or asset .glb path for on-demand loading.",
+      "estimatedSize": "—",
+      "isReady": true,
+      "modelSource": "models/plant_cell.glb",
+      "modelPath": "models/plant_cell.glb",
       "loadState": "READY_PLACEHOLDER",
+      "loaded": false,
       "glyph": "plant_cell",
       "polyBudget": "Low-Poly • ≤ 18k tris",
       "estRamMb": 0.0
@@ -20,19 +40,14 @@
       "name": "Animal Cell",
       "category": "Cells",
       "description": "Future slot for lipid membrane, nucleus, and organelle cutaway.",
+      "estimatedSize": "—",
+      "isReady": false,
+      "modelSource": "",
+      "modelPath": "",
       "loadState": "COMING_SOON",
+      "loaded": false,
       "glyph": "animal_cell",
       "polyBudget": "Low-Poly • ≤ 16k tris",
-      "estRamMb": 0.0
-    },
-    {
-      "id": "cell_neuron_03",
-      "name": "Neuron (Nerve Cell)",
-      "category": "Cells",
-      "description": "Future slot for soma, dendrites, and myelinated axon structure.",
-      "loadState": "COMING_SOON",
-      "glyph": "neuron",
-      "polyBudget": "Low-Poly • ≤ 14k tris",
       "estRamMb": 0.0
     },
     {
@@ -40,29 +55,14 @@
       "name": "Human Heart",
       "category": "Organs",
       "description": "Future slot for four-chamber cardiac cross-section and valves.",
+      "estimatedSize": "—",
+      "isReady": false,
+      "modelSource": "",
+      "modelPath": "",
       "loadState": "COMING_SOON",
+      "loaded": false,
       "glyph": "heart",
       "polyBudget": "Low-Poly • ≤ 24k tris",
-      "estRamMb": 0.0
-    },
-    {
-      "id": "organ_brain_02",
-      "name": "Human Brain",
-      "category": "Organs",
-      "description": "Future slot for cortical lobes, cerebellum, and brainstem shell.",
-      "loadState": "COMING_SOON",
-      "glyph": "brain",
-      "polyBudget": "Low-Poly • ≤ 26k tris",
-      "estRamMb": 0.0
-    },
-    {
-      "id": "organ_lungs_03",
-      "name": "Lungs & Trachea",
-      "category": "Organs",
-      "description": "Future slot for bronchial branching and pleural cavity outline.",
-      "loadState": "COMING_SOON",
-      "glyph": "lungs",
-      "polyBudget": "Low-Poly • ≤ 20k tris",
       "estRamMb": 0.0
     },
     {
@@ -70,19 +70,14 @@
       "name": "Circulatory System",
       "category": "Systems",
       "description": "Future slot for major arterial and venous vascular pathways.",
+      "estimatedSize": "—",
+      "isReady": false,
+      "modelSource": "",
+      "modelPath": "",
       "loadState": "COMING_SOON",
+      "loaded": false,
       "glyph": "circulatory",
       "polyBudget": "Low-Poly • ≤ 32k tris",
-      "estRamMb": 0.0
-    },
-    {
-      "id": "sys_skeletal_02",
-      "name": "Human Skeleton",
-      "category": "Systems",
-      "description": "Future slot for axial and appendicular structural framework.",
-      "loadState": "COMING_SOON",
-      "glyph": "skeleton",
-      "polyBudget": "Low-Poly • ≤ 34k tris",
       "estRamMb": 0.0
     }
   ]

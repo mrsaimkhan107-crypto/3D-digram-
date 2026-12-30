@@ -283,6 +283,7 @@ fun SlotWireframeGlyph(
             drawLine(accentSub.copy(alpha = 0.2f), Offset(cx - r * 0.8f, cy + r * 0.88f), Offset(cx + r * 0.8f, cy + r * 0.88f), 1.dp.toPx())
 
             when (glyph) {
+                "flower" -> drawFlowerWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "plant_cell" -> drawPlantCellWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "animal_cell" -> drawAnimalCellWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "neuron" -> drawNeuronWireframe(cx, cy, r, accent, accentSub, stroke, thin)
@@ -295,6 +296,26 @@ fun SlotWireframeGlyph(
             }
         }
     }
+}
+
+private fun DrawScope.drawFlowerWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    val petalColor = Color(0xFFF07DA1).copy(alpha = if (accent == BioTeal) 0.92f else 0.45f)
+    // Left and right petals
+    drawOval(petalColor, Offset(cx - r * 0.92f, cy - r * 0.36f), Size(r * 0.72f, r * 0.5f), style = stroke)
+    drawOval(petalColor, Offset(cx + r * 0.2f, cy - r * 0.36f), Size(r * 0.72f, r * 0.5f), style = stroke)
+    // Central back petal
+    drawOval(petalColor.copy(alpha = 0.6f), Offset(cx - r * 0.36f, cy - r * 0.72f), Size(r * 0.72f, r * 0.68f), style = thin)
+    // Sepals & stem
+    drawLine(accent, Offset(cx, cy + r * 0.16f), Offset(cx, cy + r * 0.78f), stroke.width, StrokeCap.Round)
+    drawLine(accent, Offset(cx - r * 0.62f, cy + r * 0.26f), Offset(cx, cy + r * 0.18f), thin.width, StrokeCap.Round)
+    drawLine(accent, Offset(cx + r * 0.62f, cy + r * 0.26f), Offset(cx, cy + r * 0.18f), thin.width, StrokeCap.Round)
+    // Ovary chamber & golden stamen tips
+    drawOval(sub, Offset(cx - r * 0.2f, cy - r * 0.16f), Size(r * 0.4f, r * 0.46f), style = stroke)
+    drawCircle(Color(0xFFF2C94C), radius = r * 0.08f, center = Offset(cx - r * 0.36f, cy - r * 0.46f))
+    drawCircle(Color(0xFFF2C94C), radius = r * 0.08f, center = Offset(cx + r * 0.36f, cy - r * 0.46f))
+    drawCircle(accent, radius = r * 0.08f, center = Offset(cx, cy - r * 0.6f))
 }
 
 private fun DrawScope.drawPlantCellWireframe(

@@ -1,12 +1,16 @@
 package com.example
 
 import com.example.core.DisposableResource
+import com.example.core.GlbBufferResource
+import com.example.core.GlbSlotLoader
 import com.example.core.MemoryManager
 import com.example.core.ModelCategory
 import com.example.core.ModelLoadState
 import com.example.core.ModelRegistryRepository
 import com.example.core.ModelSlot
 import com.example.core.RuntimeHeapStats
+import com.example.ui.components.FlowerAnatomyBuilder
+import com.example.ui.components.FlowerPartId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -14,6 +18,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 @RunWith(RobolectricTestRunner::class)
 class Bio3DVaultCoreTest {
@@ -23,7 +29,9 @@ class Bio3DVaultCoreTest {
         name = "Plant Cell",
         category = ModelCategory.CELLS,
         description = "Placeholder",
+        modelPath = "models/plant_cell.glb",
         loadState = ModelLoadState.READY_PLACEHOLDER,
+        loaded = false,
         glyph = "plant_cell",
         polyBudget = "Low-Poly",
         estRamMb = 0.0,
@@ -32,6 +40,7 @@ class Bio3DVaultCoreTest {
     private val animalCell = plantCell.copy(
         id = "cell_animal_02",
         name = "Animal Cell",
+        modelPath = "",
         loadState = ModelLoadState.COMING_SOON,
     )
 
@@ -84,49 +93,123 @@ class Bio3DVaultCoreTest {
     }
 
     @Test
-    fun memoryManager_switchingModelDisposesPreviousFirst() {
+    fun memoryManager_glbBufferDisposedOnUnloadAndStaleAttach() {
         val manager = MemoryManager(
             runtimeHeapReader = { RuntimeHeapStats(14f, 198f, 256f) },
-            clockFormatter = { "12:02:00" },
+            clockFormatter = { "12:05:00" },
         )
+        val glbBytes = ByteBuffer.allocate(16).order(ByteOrder.LITTLE_ENDIAN)
+            .putInt(0x46546C67)
+            .putInt(2)
+            .putInt(16)
+            .putInt(0)
+            .array()
+        val header = GlbSlotLoader.inspectGlbHeader(glbBytes)
+        assertTrue(header.isValidMagic)
+        assertEquals(2, header.version)
 
-        val first = manager.mountPlaceholderScene(plantCell)
-        val second = manager.mountPlaceholderScene(animalCell)
-
-        assertTrue(first.isDisposed)
-        assertFalse(first.renderLoopActive)
-        assertFalse(second.isDisposed)
+        manager.mountPlaceholderScene(plantCell)
+        val buffer = GlbBufferResource(
+            label = "cell_plant_01.glb",
+            sourcePath = plantCell.modelPath,
+            byteSize = glbBytes.size,
+            gltfVersion = header.version,
+            isValidGlbHeader = header.isValidMagic,
+            backingBytes = glbBytes,
+        )
+        manager.attachGlbPayload(plantCell.id, buffer, "Bundled Asset")
         assertEquals(1, manager.snapshot.value.loadedModelCount)
-        assertEquals(animalCell.id, manager.snapshot.value.activeModelId)
+        assertEquals(16, manager.snapshot.value.activeLoadedBytes)
+        assertFalse(buffer.isReleased)
+
+        manager.disposeActiveScene(reason = "Dispose / Unload button")
+        assertTrue(buffer.isReleased)
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertEquals(0, manager.snapshot.value.activeLoadedBytes)
+
+        val staleBuffer = GlbBufferResource(
+            label = "stale.glb",
+            sourcePath = plantCell.modelPath,
+            byteSize = glbBytes.size,
+            gltfVersion = 2,
+            isValidGlbHeader = true,
+            backingBytes = glbBytes.copyOf(),
+        )
+        manager.attachGlbPayload(plantCell.id, staleBuffer, "Local File")
+        assertTrue(staleBuffer.isReleased)
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
     }
 
     @Test
-    fun registryParser_readsSingleJsonSchema() {
+    fun flowerAnatomy_parsesUserSchemaAndDisposesCleanly() {
+        val flowerJson = """
+            {
+              "models": [
+                {
+                  "id": "bio3d-flower-01",
+                  "name": "Angiosperm Flower",
+                  "category": "Plant Anatomy",
+                  "description": "Reproductive structure showing Petals, Sepals, Stamen, Pistil/Carpel, Receptacle & Pedicel.",
+                  "estimatedSize": "3.4 MB",
+                  "isReady": true,
+                  "modelSource": "assets/models/flower_anatomy.glb"
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val parsed = ModelRegistryRepository.parseRegistryJson(flowerJson)
+        val flower = parsed.models.single()
+        assertEquals("bio3d-flower-01", flower.id)
+        assertEquals(ModelCategory.PLANT_ANATOMY, flower.category)
+        assertEquals("3.4 MB", flower.estimatedSize)
+        assertEquals(3.4, flower.estRamMb, 0.01)
+        assertTrue(flower.isReady)
+        assertEquals("assets/models/flower_anatomy.glb", flower.modelSource)
+
+        val scene = FlowerAnatomyBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertEquals(FlowerPartId.entries.size, scene.pins.size)
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(18f, 200f, 256f) },
+            clockFormatter = { "12:10:00" },
+        )
+        manager.mountPlaceholderScene(flower)
+        manager.attachSceneResources(flower.id, geos, mats, texs, "Cutaway")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(6, manager.snapshot.value.activeGeometries)
+        assertEquals(5, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun registry_addReplaceRemoveAndLoadedSyncRoundTrip() {
         val sampleJson = """
             {
-              "schemaVersion": 1,
+              "schemaVersion": 3,
               "registryId": "test",
               "ramTargetGb": 4,
               "autoPreload": false,
-              "categories": ["Cells", "Organs", "Systems"],
+              "categories": ["Plant Anatomy", "Cells", "Organs", "Systems"],
               "models": [
                 {
                   "id": "cell_plant_01",
                   "name": "Plant Cell",
                   "category": "Cells",
                   "description": "Empty placeholder",
+                  "modelPath": "models/plant_cell.glb",
                   "loadState": "READY_PLACEHOLDER",
+                  "loaded": false,
                   "glyph": "plant_cell",
-                  "polyBudget": "Low-Poly",
-                  "estRamMb": 0.0
-                },
-                {
-                  "id": "organ_heart_01",
-                  "name": "Human Heart",
-                  "category": "Organs",
-                  "description": "Reserved",
-                  "loadState": "COMING_SOON",
-                  "glyph": "heart",
                   "polyBudget": "Low-Poly",
                   "estRamMb": 0.0
                 }
@@ -134,12 +217,35 @@ class Bio3DVaultCoreTest {
             }
         """.trimIndent()
 
-        val config = ModelRegistryRepository.parseRegistryJson(sampleJson)
-        assertFalse(config.autoPreload)
-        assertEquals(4, config.ramTargetGb)
-        assertEquals(2, config.models.size)
-        assertTrue(config.models[0].isReady)
-        assertFalse(config.models[1].isReady)
-        assertEquals(ModelCategory.ORGANS, config.models[1].category)
+        val base = ModelRegistryRepository.parseRegistryJson(sampleJson)
+        assertEquals("models/plant_cell.glb", base.models.single().modelPath)
+        assertFalse(base.models.single().loaded)
+
+        val custom = animalCell.copy(
+            id = "custom_01",
+            name = "Custom Organ",
+            category = ModelCategory.ORGANS,
+            modelPath = "content://docs/organ.glb",
+            loadState = ModelLoadState.READY_PLACEHOLDER,
+        )
+        val afterAdd = base.upsertSlot(custom)
+        assertEquals(2, afterAdd.models.size)
+
+        val synced = afterAdd.withLoadedModelId("custom_01")
+        assertEquals(1, synced.models.count { it.loaded })
+        assertTrue(synced.models.first { it.id == "custom_01" }.loaded)
+
+        val replacement = custom.copy(id = "custom_02", name = "Replaced Organ", modelPath = "models/organ_v2.glb")
+        val afterReplace = synced.replaceSlot("custom_01", replacement)
+        assertEquals(2, afterReplace.models.size)
+        assertTrue(afterReplace.models.any { it.id == "custom_02" && it.modelPath == "models/organ_v2.glb" })
+
+        val serialized = ModelRegistryRepository.serializeRegistryJson(afterReplace)
+        val reparsed = ModelRegistryRepository.parseRegistryJson(serialized)
+        assertEquals("models/organ_v2.glb", reparsed.models.first { it.id == "custom_02" }.modelPath)
+
+        val afterRemove = reparsed.removeSlot("custom_02")
+        assertEquals(1, afterRemove.models.size)
+        assertEquals("cell_plant_01", afterRemove.models.single().id)
     }
 }

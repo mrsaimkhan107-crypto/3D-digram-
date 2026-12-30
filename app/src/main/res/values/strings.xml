@@ -38,16 +38,21 @@
 
     <!-- Viewer View -->
     <string name="viewer_back_cd">Back to library and dispose scene</string>
+    <string name="viewer_dispose_unload">Dispose / Unload</string>
+    <string name="viewer_dispose_unload_cd">Dispose active model and return to library</string>
     <string name="viewer_reset_camera">Reset Camera</string>
     <string name="viewer_reset_camera_cd">Reset viewport camera orbit and zoom</string>
     <string name="viewer_empty_title">No Slot Mounted</string>
-    <string name="viewer_empty_hint">Select a Ready slot from the Library to mount an empty viewport container on demand.</string>
+    <string name="viewer_empty_hint">Select a Ready slot from the Library to load a single .glb container on demand.</string>
     <string name="viewer_empty_cta">Browse Library</string>
-    <string name="viewer_placeholder_badge">EMPTY PLACEHOLDER STAGE</string>
-    <string name="viewer_placeholder_hint">Drag to orbit • Pinch to zoom • Ready for future mesh stream</string>
+    <string name="viewer_placeholder_badge">SINGLE-SLOT ON-DEMAND STAGE</string>
+    <string name="viewer_placeholder_hint">Drag to orbit • Pinch to zoom • Zero background polling</string>
     <string name="viewer_drawer_toggle_cd">Toggle model info drawer</string>
     <string name="viewer_note_label">1-line note</string>
     <string name="viewer_note_placeholder">Add a quick local session note…</string>
+    <string name="add_slot_label">Add Slot</string>
+    <string name="replace_slot_cd">Replace or edit slot</string>
+    <string name="remove_slot_cd">Remove slot</string>
 
     <!-- Memory Manager View -->
     <string name="memory_title">Memory Manager</string>
