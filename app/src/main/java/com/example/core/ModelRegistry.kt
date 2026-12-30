@@ -151,7 +151,7 @@ class ModelRegistryRepository(
         }.getOrElse { return@withContext bundled }
 
         if (saved.schemaVersion < bundled.schemaVersion) {
-            // Preserve custom user slots while resetting bundled folder structure to v6.
+            // Preserve custom user slots while resetting bundled folder structure to v12.
             val customOnly = saved.models.filter { existing ->
                 existing.id !in LEGACY_SEED_IDS && bundled.models.none { it.id == existing.id }
             }
@@ -254,7 +254,7 @@ class ModelRegistryRepository(
             }
 
             return RegistryConfig(
-                schemaVersion = root.optInt("schemaVersion", 6),
+                schemaVersion = root.optInt("schemaVersion", 13),
                 registryId = root.optString("registryId", "bio3d_vault_base"),
                 ramTargetGb = root.optInt("ramTargetGb", 4),
                 autoPreload = root.optBoolean("autoPreload", false),
@@ -300,6 +300,13 @@ class ModelRegistryRepository(
 
         fun defaultGlyphFor(id: String, category: ModelCategory): String =
             when {
+                id == "bio3d-oogenesis" -> "oogenesis"
+                id == "bio3d-spermatogenesis" -> "spermatogenesis"
+                id == "bio3d-human-ovary" -> "human_ovary"
+                id == "bio3d-seminiferous-tubule" -> "seminiferous_tubule"
+                id == "bio3d-human-sperm" -> "human_sperm"
+                id == "bio3d-angiosperm-ovule" -> "angiosperm_ovule"
+                id == "bio3d-embryo-sac" -> "embryo_sac"
                 id == "bio3d-menstrual-cycle" -> "menstrual_cycle"
                 id == "bio3d-female-repro" -> "female_repro"
                 id == "bio3d-male-repro" -> "male_repro"

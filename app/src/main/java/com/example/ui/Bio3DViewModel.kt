@@ -12,18 +12,39 @@ import com.example.core.ModelLoadState
 import com.example.core.ModelRegistryRepository
 import com.example.core.ModelSlot
 import com.example.core.RegistryConfig
+import com.example.ui.components.AngiospermOvuleBuilder
+import com.example.ui.components.AngiospermOvuleSceneData
+import com.example.ui.components.EmbryoSacBuilder
+import com.example.ui.components.EmbryoSacPartId
+import com.example.ui.components.EmbryoSacSceneData
 import com.example.ui.components.FemaleReproBuilder
 import com.example.ui.components.FemaleReproPartId
 import com.example.ui.components.FemaleReproSceneData
 import com.example.ui.components.FlowerAnatomyBuilder
 import com.example.ui.components.FlowerPartId
 import com.example.ui.components.FlowerSceneData
+import com.example.ui.components.HumanOvaryBuilder
+import com.example.ui.components.HumanOvarySceneData
+import com.example.ui.components.HumanSpermBuilder
+import com.example.ui.components.HumanSpermSceneData
 import com.example.ui.components.MaleReproBuilder
 import com.example.ui.components.MaleReproPartId
 import com.example.ui.components.MaleReproSceneData
 import com.example.ui.components.MenstrualBandId
 import com.example.ui.components.MenstrualCycleBuilder
 import com.example.ui.components.MenstrualCycleSceneData
+import com.example.ui.components.OogenesisBuilder
+import com.example.ui.components.OogenesisPartId
+import com.example.ui.components.OogenesisSceneData
+import com.example.ui.components.OvaryPartId
+import com.example.ui.components.OvulePartId
+import com.example.ui.components.SeminiferousTubuleBuilder
+import com.example.ui.components.SeminiferousTubuleSceneData
+import com.example.ui.components.SpermPartId
+import com.example.ui.components.SpermatogenesisBuilder
+import com.example.ui.components.SpermatogenesisSceneData
+import com.example.ui.components.SpermatoPartId
+import com.example.ui.components.TubulePartId
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,9 +56,16 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 const val FLOWER_MODEL_ID = "bio3d-flower-01"
+const val EMBRYO_SAC_MODEL_ID = "bio3d-embryo-sac"
+const val OVULE_MODEL_ID = "bio3d-angiosperm-ovule"
 const val MALE_REPRO_MODEL_ID = "bio3d-male-repro"
 const val FEMALE_REPRO_MODEL_ID = "bio3d-female-repro"
 const val MENSTRUAL_CYCLE_MODEL_ID = "bio3d-menstrual-cycle"
+const val HUMAN_SPERM_MODEL_ID = "bio3d-human-sperm"
+const val SEMINIFEROUS_TUBULE_MODEL_ID = "bio3d-seminiferous-tubule"
+const val HUMAN_OVARY_MODEL_ID = "bio3d-human-ovary"
+const val SPERMATOGENESIS_MODEL_ID = "bio3d-spermatogenesis"
+const val OOGENESIS_MODEL_ID = "bio3d-oogenesis"
 
 /**
  * Top-level destinations in the Bio3D Vault app shell.
@@ -96,17 +124,31 @@ data class Bio3DUiState(
     val layoutMode: LibraryLayoutMode = LibraryLayoutMode.GRID,
     val activeSlot: ModelSlot? = null,
     val activeFlowerScene: FlowerSceneData? = null,
+    val activeEmbryoSacScene: EmbryoSacSceneData? = null,
+    val activeOvuleScene: AngiospermOvuleSceneData? = null,
     val activeMaleReproScene: MaleReproSceneData? = null,
     val activeFemaleReproScene: FemaleReproSceneData? = null,
     val activeMenstrualScene: MenstrualCycleSceneData? = null,
+    val activeHumanSpermScene: HumanSpermSceneData? = null,
+    val activeTubuleScene: SeminiferousTubuleSceneData? = null,
+    val activeOvaryScene: HumanOvarySceneData? = null,
+    val activeSpermatoScene: SpermatogenesisSceneData? = null,
+    val activeOogenesisScene: OogenesisSceneData? = null,
     val menstrualDay: Float = 14f,
     val isMenstrualPlaying: Boolean = false,
     val selectedMenstrualBand: MenstrualBandId? = null,
     val explodeFraction: Float = 0f,
     val wireframeMode: Boolean = false,
     val selectedFlowerPart: FlowerPartId? = null,
+    val selectedEmbryoSacPart: EmbryoSacPartId? = null,
+    val selectedOvulePart: OvulePartId? = null,
     val selectedMaleReproPart: MaleReproPartId? = null,
     val selectedFemaleReproPart: FemaleReproPartId? = null,
+    val selectedHumanSpermPart: SpermPartId? = null,
+    val selectedTubulePart: TubulePartId? = null,
+    val selectedOvaryPart: OvaryPartId? = null,
+    val selectedSpermatoPart: SpermatoPartId? = null,
+    val selectedOogenesisPart: OogenesisPartId? = null,
     val isSlotLoading: Boolean = false,
     val viewerLoadMessage: String? = null,
     val viewerGlbVerified: Boolean = false,
@@ -136,8 +178,11 @@ data class Bio3DUiState(
         get() = activeSlot?.let { sessionNotes[it.id] }.orEmpty()
 
     val hasInteractive3DScene: Boolean
-        get() = activeFlowerScene != null || activeMaleReproScene != null ||
-            activeFemaleReproScene != null || activeMenstrualScene != null
+        get() = activeFlowerScene != null || activeEmbryoSacScene != null || activeOvuleScene != null ||
+            activeMaleReproScene != null || activeFemaleReproScene != null ||
+            activeMenstrualScene != null || activeHumanSpermScene != null ||
+            activeTubuleScene != null || activeOvaryScene != null ||
+            activeSpermatoScene != null || activeOogenesisScene != null
 }
 
 class Bio3DViewModel(
@@ -209,16 +254,30 @@ class Bio3DViewModel(
                     destination = destination,
                     activeSlot = null,
                     activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
                     activeMaleReproScene = null,
                     activeFemaleReproScene = null,
                     activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
                     isMenstrualPlaying = false,
                     selectedMenstrualBand = null,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
                     selectedMaleReproPart = null,
                     selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
                     viewerGlbVerified = false,
@@ -248,6 +307,405 @@ class Bio3DViewModel(
 
         disposeActiveScenesInMemory(reason = "Switching to ${slot.name}")
 
+        if (slot.id == OOGENESIS_MODEL_ID) {
+            val oogenesisScene = OogenesisBuilder.build()
+            val (geos, mats, texs) = oogenesisScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology oogenesis cellular lineage • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Oogenesis lineage (${oogenesisScene.cells.size} cells • ${oogenesisScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = oogenesisScene,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == SPERMATOGENESIS_MODEL_ID) {
+            val spermatoScene = SpermatogenesisBuilder.build()
+            val (geos, mats, texs) = spermatoScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology spermatogenesis cellular lineage • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Spermatogenesis lineage (${spermatoScene.cells.size} cells • ${spermatoScene.sperms.size} sperms • ${spermatoScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = spermatoScene,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == HUMAN_OVARY_MODEL_ID) {
+            val ovaryScene = HumanOvaryBuilder.build()
+            val (geos, mats, texs) = ovaryScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology section view of human ovary • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Human ovary section (${ovaryScene.follicles.size} follicles • ${ovaryScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = ovaryScene,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == SEMINIFEROUS_TUBULE_MODEL_ID) {
+            val tubuleScene = SeminiferousTubuleBuilder.build()
+            val (geos, mats, texs) = tubuleScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology T.S. seminiferous tubule cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Seminiferous tubule cutaway (${tubuleScene.cells.size} cells • ${tubuleScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = tubuleScene,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == HUMAN_SPERM_MODEL_ID) {
+            val spermScene = HumanSpermBuilder.build()
+            val (geos, mats, texs) = spermScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Zoology spermatozoan cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Human sperm cutaway (${spermScene.faces.size} faces • ${spermScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = spermScene,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == OVULE_MODEL_ID) {
+            val ovuleScene = AngiospermOvuleBuilder.build()
+            val (geos, mats, texs) = ovuleScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Botany inverted (anatropous) ovule cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Typical angiosperm ovule cutaway (${ovuleScene.faces.size} faces • ${ovuleScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = ovuleScene,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
+        if (slot.id == EMBRYO_SAC_MODEL_ID) {
+            val embryoScene = EmbryoSacBuilder.build()
+            val (geos, mats, texs) = embryoScene.createDisposableResources()
+            memoryManager.mountPlaceholderScene(
+                slot = slot,
+                loadDetail = "Botany 7-celled, 8-nucleate cutaway • Class 12 NCERT (${slot.sizeBadge})",
+            )
+            memoryManager.attachSceneResources(
+                modelId = slot.id,
+                geometries = geos,
+                materials = mats,
+                textures = texs,
+                detail = "Mature embryo sac cutaway (${embryoScene.faces.size} faces • ${embryoScene.pins.size} pins)",
+                estimatedBytes = 0,
+            )
+            syncRegistryLoadedState(slot.id)
+            _uiState.update {
+                it.copy(
+                    activeSlot = slot.copy(loaded = true),
+                    activeFlowerScene = null,
+                    activeEmbryoSacScene = embryoScene,
+                    activeOvuleScene = null,
+                    activeMaleReproScene = null,
+                    activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
+                    selectedCategory = slot.category,
+                    explodeFraction = 0f,
+                    wireframeMode = false,
+                    selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
+                    selectedMaleReproPart = null,
+                    selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
+                    destination = AppDestination.VIEWER,
+                    isSlotLoading = false,
+                    viewerLoadMessage = null,
+                    viewerGlbVerified = true,
+                    camera = ViewportCameraState.DEFAULT,
+                    infoDrawerExpanded = true,
+                    statusMessage = null,
+                )
+            }
+            return
+        }
+
         if (slot.id == MENSTRUAL_CYCLE_MODEL_ID) {
             val cycleScene = MenstrualCycleBuilder.build()
             val (geos, mats, texs) = cycleScene.createDisposableResources()
@@ -268,9 +726,16 @@ class Bio3DViewModel(
                 it.copy(
                     activeSlot = slot.copy(loaded = true),
                     activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
                     activeMaleReproScene = null,
                     activeFemaleReproScene = null,
                     activeMenstrualScene = cycleScene,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
                     menstrualDay = 14f,
                     isMenstrualPlaying = false,
                     selectedMenstrualBand = null,
@@ -278,8 +743,15 @@ class Bio3DViewModel(
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
                     selectedMaleReproPart = null,
                     selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
                     destination = AppDestination.VIEWER,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
@@ -312,14 +784,31 @@ class Bio3DViewModel(
                 it.copy(
                     activeSlot = slot.copy(loaded = true),
                     activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
                     activeMaleReproScene = null,
                     activeFemaleReproScene = femaleScene,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
                     selectedCategory = slot.category,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
                     selectedMaleReproPart = null,
                     selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
                     destination = AppDestination.VIEWER,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
@@ -352,14 +841,31 @@ class Bio3DViewModel(
                 it.copy(
                     activeSlot = slot.copy(loaded = true),
                     activeFlowerScene = null,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
                     activeMaleReproScene = reproScene,
                     activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
                     selectedCategory = slot.category,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
                     selectedMaleReproPart = null,
                     selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
                     destination = AppDestination.VIEWER,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
@@ -392,14 +898,31 @@ class Bio3DViewModel(
                 it.copy(
                     activeSlot = slot.copy(loaded = true),
                     activeFlowerScene = flowerScene,
+                    activeEmbryoSacScene = null,
+                    activeOvuleScene = null,
                     activeMaleReproScene = null,
                     activeFemaleReproScene = null,
+                    activeMenstrualScene = null,
+                    activeHumanSpermScene = null,
+                    activeTubuleScene = null,
+                    activeOvaryScene = null,
+                    activeSpermatoScene = null,
+                    activeOogenesisScene = null,
+                    isMenstrualPlaying = false,
+                    selectedMenstrualBand = null,
                     selectedCategory = slot.category,
                     explodeFraction = 0f,
                     wireframeMode = false,
                     selectedFlowerPart = null,
+                    selectedEmbryoSacPart = null,
+                    selectedOvulePart = null,
                     selectedMaleReproPart = null,
                     selectedFemaleReproPart = null,
+                    selectedHumanSpermPart = null,
+                    selectedTubulePart = null,
+                    selectedOvaryPart = null,
+                    selectedSpermatoPart = null,
+                    selectedOogenesisPart = null,
                     destination = AppDestination.VIEWER,
                     isSlotLoading = false,
                     viewerLoadMessage = null,
@@ -423,14 +946,27 @@ class Bio3DViewModel(
             it.copy(
                 activeSlot = slot.copy(loaded = true),
                 activeFlowerScene = null,
+                activeEmbryoSacScene = null,
+                activeOvuleScene = null,
                 activeMaleReproScene = null,
                 activeFemaleReproScene = null,
+                activeMenstrualScene = null,
+                activeHumanSpermScene = null,
+                activeTubuleScene = null,
+                activeOvaryScene = null,
+                isMenstrualPlaying = false,
+                selectedMenstrualBand = null,
                 selectedCategory = slot.category,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedEmbryoSacPart = null,
+                selectedOvulePart = null,
                 selectedMaleReproPart = null,
                 selectedFemaleReproPart = null,
+                selectedHumanSpermPart = null,
+                selectedTubulePart = null,
+                selectedOvaryPart = null,
                 destination = AppDestination.VIEWER,
                 isSlotLoading = slot.hasModelPath,
                 viewerLoadMessage = if (slot.hasModelPath) "Reading .glb on demand…" else "Empty placeholder ready (no .glb path set)",
@@ -519,16 +1055,30 @@ class Bio3DViewModel(
                 destination = AppDestination.LIBRARY,
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeEmbryoSacScene = null,
+                activeOvuleScene = null,
                 activeMaleReproScene = null,
                 activeFemaleReproScene = null,
                 activeMenstrualScene = null,
+                activeHumanSpermScene = null,
+                activeTubuleScene = null,
+                activeOvaryScene = null,
+                activeSpermatoScene = null,
+                activeOogenesisScene = null,
                 isMenstrualPlaying = false,
                 selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedEmbryoSacPart = null,
+                selectedOvulePart = null,
                 selectedMaleReproPart = null,
                 selectedFemaleReproPart = null,
+                selectedHumanSpermPart = null,
+                selectedTubulePart = null,
+                selectedOvaryPart = null,
+                selectedSpermatoPart = null,
+                selectedOogenesisPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
@@ -548,16 +1098,30 @@ class Bio3DViewModel(
             state.copy(
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeEmbryoSacScene = null,
+                activeOvuleScene = null,
                 activeMaleReproScene = null,
                 activeFemaleReproScene = null,
                 activeMenstrualScene = null,
+                activeHumanSpermScene = null,
+                activeTubuleScene = null,
+                activeOvaryScene = null,
+                activeSpermatoScene = null,
+                activeOogenesisScene = null,
                 isMenstrualPlaying = false,
                 selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedEmbryoSacPart = null,
+                selectedOvulePart = null,
                 selectedMaleReproPart = null,
                 selectedFemaleReproPart = null,
+                selectedHumanSpermPart = null,
+                selectedTubulePart = null,
+                selectedOvaryPart = null,
+                selectedSpermatoPart = null,
+                selectedOogenesisPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
@@ -574,16 +1138,30 @@ class Bio3DViewModel(
             it.copy(
                 activeSlot = null,
                 activeFlowerScene = null,
+                activeEmbryoSacScene = null,
+                activeOvuleScene = null,
                 activeMaleReproScene = null,
                 activeFemaleReproScene = null,
                 activeMenstrualScene = null,
+                activeHumanSpermScene = null,
+                activeTubuleScene = null,
+                activeOvaryScene = null,
+                activeSpermatoScene = null,
+                activeOogenesisScene = null,
                 isMenstrualPlaying = false,
                 selectedMenstrualBand = null,
                 explodeFraction = 0f,
                 wireframeMode = false,
                 selectedFlowerPart = null,
+                selectedEmbryoSacPart = null,
+                selectedOvulePart = null,
                 selectedMaleReproPart = null,
                 selectedFemaleReproPart = null,
+                selectedHumanSpermPart = null,
+                selectedTubulePart = null,
+                selectedOvaryPart = null,
+                selectedSpermatoPart = null,
+                selectedOogenesisPart = null,
                 isSlotLoading = false,
                 viewerLoadMessage = null,
                 viewerGlbVerified = false,
@@ -608,6 +1186,69 @@ class Bio3DViewModel(
         _uiState.update {
             it.copy(
                 selectedFlowerPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectEmbryoSacPart(part: EmbryoSacPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedEmbryoSacPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectOvulePart(part: OvulePartId?) {
+        _uiState.update {
+            it.copy(
+                selectedOvulePart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectHumanSpermPart(part: SpermPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedHumanSpermPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectTubulePart(part: TubulePartId?) {
+        _uiState.update {
+            it.copy(
+                selectedTubulePart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectOvaryPart(part: OvaryPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedOvaryPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectSpermatoPart(part: SpermatoPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedSpermatoPart = part,
+                infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
+            )
+        }
+    }
+
+    fun selectOogenesisPart(part: OogenesisPartId?) {
+        _uiState.update {
+            it.copy(
+                selectedOogenesisPart = part,
                 infoDrawerExpanded = if (part != null) true else it.infoDrawerExpanded,
             )
         }
@@ -787,9 +1428,16 @@ class Bio3DViewModel(
                     registryState = RegistryLoadState.Ready(synced),
                     activeSlot = if (removedActive) null else state.activeSlot,
                     activeFlowerScene = if (removedActive) null else state.activeFlowerScene,
+                    activeEmbryoSacScene = if (removedActive) null else state.activeEmbryoSacScene,
+                    activeOvuleScene = if (removedActive) null else state.activeOvuleScene,
                     activeMaleReproScene = if (removedActive) null else state.activeMaleReproScene,
                     activeFemaleReproScene = if (removedActive) null else state.activeFemaleReproScene,
                     activeMenstrualScene = if (removedActive) null else state.activeMenstrualScene,
+                    activeHumanSpermScene = if (removedActive) null else state.activeHumanSpermScene,
+                    activeTubuleScene = if (removedActive) null else state.activeTubuleScene,
+                    activeOvaryScene = if (removedActive) null else state.activeOvaryScene,
+                    activeSpermatoScene = if (removedActive) null else state.activeSpermatoScene,
+                    activeOogenesisScene = if (removedActive) null else state.activeOogenesisScene,
                     isMenstrualPlaying = if (removedActive) false else state.isMenstrualPlaying,
                     destination = if (removedActive) AppDestination.LIBRARY else state.destination,
                     slotEditor = null,
@@ -810,8 +1458,15 @@ class Bio3DViewModel(
                 menstrualDay = if (isMenstrual) 14f else it.menstrualDay,
                 selectedMenstrualBand = if (isMenstrual) null else it.selectedMenstrualBand,
                 selectedFlowerPart = null,
+                selectedEmbryoSacPart = null,
+                selectedOvulePart = null,
                 selectedMaleReproPart = null,
                 selectedFemaleReproPart = null,
+                selectedHumanSpermPart = null,
+                selectedTubulePart = null,
+                selectedOvaryPart = null,
+                selectedSpermatoPart = null,
+                selectedOogenesisPart = null,
                 statusMessage = if (isMenstrual) "Reset to Day 14 (Ovulation)." else "View reset.",
             )
         }
@@ -862,9 +1517,16 @@ class Bio3DViewModel(
         activeLoadJob = null
         stopMenstrualPlayback()
         _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeEmbryoSacScene?.disposeAll()
+        _uiState.value.activeOvuleScene?.disposeAll()
         _uiState.value.activeMaleReproScene?.disposeAll()
         _uiState.value.activeFemaleReproScene?.disposeAll()
         _uiState.value.activeMenstrualScene?.disposeAll()
+        _uiState.value.activeHumanSpermScene?.disposeAll()
+        _uiState.value.activeTubuleScene?.disposeAll()
+        _uiState.value.activeOvaryScene?.disposeAll()
+        _uiState.value.activeSpermatoScene?.disposeAll()
+        _uiState.value.activeOogenesisScene?.disposeAll()
         memoryManager.disposeActiveScene(reason = reason, requestGcHint = false)
     }
 
@@ -873,9 +1535,16 @@ class Bio3DViewModel(
         activeLoadJob = null
         stopMenstrualPlayback()
         _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeEmbryoSacScene?.disposeAll()
+        _uiState.value.activeOvuleScene?.disposeAll()
         _uiState.value.activeMaleReproScene?.disposeAll()
         _uiState.value.activeFemaleReproScene?.disposeAll()
         _uiState.value.activeMenstrualScene?.disposeAll()
+        _uiState.value.activeHumanSpermScene?.disposeAll()
+        _uiState.value.activeTubuleScene?.disposeAll()
+        _uiState.value.activeOvaryScene?.disposeAll()
+        _uiState.value.activeSpermatoScene?.disposeAll()
+        _uiState.value.activeOogenesisScene?.disposeAll()
         memoryManager.disposeActiveScene(reason = reason, requestGcHint = requestGcHint)
         syncRegistryLoadedState(null)
     }
@@ -891,9 +1560,16 @@ class Bio3DViewModel(
         activeLoadJob?.cancel()
         menstrualPlayJob?.cancel()
         _uiState.value.activeFlowerScene?.disposeAll()
+        _uiState.value.activeEmbryoSacScene?.disposeAll()
+        _uiState.value.activeOvuleScene?.disposeAll()
         _uiState.value.activeMaleReproScene?.disposeAll()
         _uiState.value.activeFemaleReproScene?.disposeAll()
         _uiState.value.activeMenstrualScene?.disposeAll()
+        _uiState.value.activeHumanSpermScene?.disposeAll()
+        _uiState.value.activeTubuleScene?.disposeAll()
+        _uiState.value.activeOvaryScene?.disposeAll()
+        _uiState.value.activeSpermatoScene?.disposeAll()
+        _uiState.value.activeOogenesisScene?.disposeAll()
         memoryManager.disposeActiveScene(reason = "ViewModel cleared", requestGcHint = false)
         super.onCleared()
     }

@@ -283,6 +283,13 @@ fun SlotWireframeGlyph(
             drawLine(accentSub.copy(alpha = 0.2f), Offset(cx - r * 0.8f, cy + r * 0.88f), Offset(cx + r * 0.8f, cy + r * 0.88f), 1.dp.toPx())
 
             when (glyph) {
+                "oogenesis" -> drawOogenesisWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "spermatogenesis" -> drawSpermatogenesisWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "human_ovary" -> drawHumanOvaryWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "seminiferous_tubule" -> drawSeminiferousTubuleWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "human_sperm" -> drawHumanSpermWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "angiosperm_ovule" -> drawAngiospermOvuleWireframe(cx, cy, r, accent, accentSub, stroke, thin)
+                "embryo_sac" -> drawEmbryoSacWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "menstrual_cycle" -> drawMenstrualCycleWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "female_repro" -> drawFemaleReproWireframe(cx, cy, r, accent, accentSub, stroke, thin)
                 "male_repro" -> drawMaleReproWireframe(cx, cy, r, accent, accentSub, stroke, thin)
@@ -328,6 +335,213 @@ private fun DrawScope.drawMaleReproWireframe(
     // Seminal vesicle & bulbourethral dots
     drawCircle(Color(0xFFF5B841), radius = r * 0.07f, center = Offset(cx + r * 0.46f, cy - r * 0.26f))
     drawCircle(sub, radius = r * 0.055f, center = Offset(cx + r * 0.24f, cy + r * 0.06f))
+}
+
+private fun DrawScope.drawOogenesisWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Fetal Life: Oogonium -> Primary Oocyte
+    drawCircle(Color(0xFFD57CF0), radius = r * 0.16f, center = Offset(cx - r * 0.06f, cy - r * 0.64f), style = stroke)
+    drawLine(sub, Offset(cx - r * 0.06f, cy - r * 0.48f), Offset(cx - r * 0.06f, cy - r * 0.34f), thin.width)
+    drawCircle(Color(0xFF938FF5), radius = r * 0.17f, center = Offset(cx - r * 0.06f, cy - r * 0.18f), style = stroke)
+    // Childhood Arrest gate [----]
+    drawLine(sub, Offset(cx - r * 0.22f, cy + r * 0.06f), Offset(cx + r * 0.10f, cy + r * 0.06f), thin.width)
+    // Unequal Meiosis I -> Secondary Oocyte (large) + First Polar Body (tiny)
+    drawLine(sub, Offset(cx - r * 0.10f, cy + r * 0.10f), Offset(cx - r * 0.28f, cy + r * 0.24f), thin.width)
+    drawLine(sub, Offset(cx - r * 0.02f, cy + r * 0.10f), Offset(cx + r * 0.34f, cy + r * 0.28f), thin.width)
+    drawCircle(Color(0xFF5DC7EE), radius = r * 0.16f, center = Offset(cx - r * 0.30f, cy + r * 0.36f), style = stroke)
+    drawCircle(Color(0xFFA8BACD), radius = r * 0.07f, center = Offset(cx + r * 0.36f, cy + r * 0.34f))
+    // Unequal Meiosis II -> Ovum (large amber-gold) + Second Polar Body (tiny)
+    drawLine(sub, Offset(cx - r * 0.30f, cy + r * 0.52f), Offset(cx - r * 0.34f, cy + r * 0.62f), thin.width)
+    drawLine(sub, Offset(cx - r * 0.20f, cy + r * 0.50f), Offset(cx + r * 0.04f, cy + r * 0.66f), thin.width)
+    drawCircle(Color(0xFFF3B778), radius = r * 0.16f, center = Offset(cx - r * 0.34f, cy + r * 0.74f))
+    drawCircle(accent, radius = r * 0.06f, center = Offset(cx + r * 0.06f, cy + r * 0.70f))
+}
+
+private fun DrawScope.drawSpermatogenesisWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Row 1: Spermatogonium (purple)
+    drawCircle(Color(0xFFD084EE), radius = r * 0.16f, center = Offset(cx, cy - r * 0.68f), style = stroke)
+    drawLine(sub, Offset(cx, cy - r * 0.52f), Offset(cx, cy - r * 0.42f), thin.width)
+    // Row 2: Primary Spermatocyte (violet-blue)
+    drawCircle(Color(0xFF948FF2), radius = r * 0.15f, center = Offset(cx, cy - r * 0.28f), style = stroke)
+    // Row 3: 2 Secondary Spermatocytes (cyan-blue)
+    drawLine(sub, Offset(cx - r * 0.06f, cy - r * 0.14f), Offset(cx - r * 0.28f, cy + r * 0.02f), thin.width)
+    drawLine(sub, Offset(cx + r * 0.06f, cy - r * 0.14f), Offset(cx + r * 0.28f, cy + r * 0.02f), thin.width)
+    drawCircle(Color(0xFF5DC4EB), radius = r * 0.12f, center = Offset(cx - r * 0.28f, cy + r * 0.08f), style = stroke)
+    drawCircle(Color(0xFF5DC4EB), radius = r * 0.12f, center = Offset(cx + r * 0.28f, cy + r * 0.08f), style = stroke)
+    // Row 4: 4 Spermatids (emerald green) + Row 5: 4 tiny sperm tails
+    listOf(-0.54f, -0.18f, 0.18f, 0.54f).forEach { fx ->
+        val sx = cx + r * fx
+        drawCircle(Color(0xFF5EDB96), radius = r * 0.09f, center = Offset(sx, cy + r * 0.40f))
+        drawLine(accent, Offset(sx, cy + r * 0.52f), Offset(sx, cy + r * 0.78f), thin.width)
+        drawCircle(Color(0xFF9EE7F2), radius = r * 0.045f, center = Offset(sx, cy + r * 0.56f))
+    }
+}
+
+private fun DrawScope.drawHumanOvaryWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Organic kidney-shaped ovarian capsule cutaway
+    val outline = Path().apply {
+        moveTo(cx - r * 0.72f, cy - r * 0.30f)
+        cubicTo(cx - r * 0.42f, cy - r * 0.68f, cx + r * 0.56f, cy - r * 0.68f, cx + r * 0.80f, cy - r * 0.14f)
+        cubicTo(cx + r * 0.92f, cy + r * 0.24f, cx + r * 0.64f, cy + r * 0.56f, cx + r * 0.26f, cy + r * 0.54f)
+        cubicTo(cx - r * 0.26f, cy + r * 0.66f, cx - r * 0.82f, cy + r * 0.40f, cx - r * 0.72f, cy - r * 0.30f)
+    }
+    drawPath(outline, Color(0xFFE3B7A4), style = stroke)
+    // Blood vessels entering from upper-left hilum
+    drawLine(Color(0xFFD64245), Offset(cx - r * 0.82f, cy - r * 0.40f), Offset(cx + r * 0.18f, cy - r * 0.04f), thin.width)
+    drawLine(Color(0xFF4277B8), Offset(cx - r * 0.82f, cy - r * 0.28f), Offset(cx + r * 0.10f, cy + r * 0.06f), thin.width)
+    // Clockwise follicle dots (Primary -> Secondary -> Tertiary/Graafian)
+    drawCircle(Color(0xFFEFA5B2), radius = r * 0.09f, center = Offset(cx - r * 0.04f, cy - r * 0.36f), style = thin)
+    drawCircle(Color(0xFFE996A8), radius = r * 0.13f, center = Offset(cx + r * 0.28f, cy - r * 0.28f), style = thin)
+    drawCircle(Color(0xFF9AC9DE), radius = r * 0.17f, center = Offset(cx + r * 0.56f, cy + r * 0.02f), style = stroke)
+    // Amber-gold Corpus Luteum rosette & pale Corpus Albicans
+    drawCircle(Color(0xFFF5BA4A), radius = r * 0.18f, center = Offset(cx - r * 0.20f, cy + r * 0.30f))
+    drawCircle(Color(0xFFECE3CF), radius = r * 0.10f, center = Offset(cx - r * 0.50f, cy + r * 0.16f))
+    // Released ovum dot outside lower-right
+    drawCircle(accent, radius = r * 0.09f, center = Offset(cx + r * 0.44f, cy + r * 0.56f))
+    drawCircle(sub.copy(alpha = 0.6f), radius = r * 0.04f, center = Offset(cx + r * 0.44f, cy + r * 0.56f))
+}
+
+private fun DrawScope.drawSeminiferousTubuleWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Outer glossy cylindrical outline & basement membrane ring
+    drawCircle(sub.copy(alpha = 0.72f), radius = r * 0.86f, center = Offset(cx, cy), style = thin)
+    drawCircle(Color(0xFFD5AFA9), radius = r * 0.68f, center = Offset(cx, cy), style = stroke)
+    // Amber Leydig cell dots around interstitial space
+    listOf(35f, 55f, 138f, 158f, 222f, 305f).forEach { deg ->
+        val rad = Math.toRadians(deg.toDouble())
+        drawCircle(
+            color = Color(0xFFF5B841),
+            radius = r * 0.068f,
+            center = Offset(cx + (cos(rad) * r * 0.77f).toFloat(), cy + (sin(rad) * r * 0.77f).toFloat()),
+        )
+    }
+    // 6 radial teal-green Sertoli pillars pointing toward central lumen
+    listOf(18f, 78f, 146f, 200f, 250f, 316f).forEach { deg ->
+        val rad = Math.toRadians(deg.toDouble())
+        drawLine(
+            color = Color(0xFF66D19E),
+            start = Offset(cx + (cos(rad) * r * 0.64f).toFloat(), cy + (sin(rad) * r * 0.64f).toFloat()),
+            end = Offset(cx + (cos(rad) * r * 0.24f).toFloat(), cy + (sin(rad) * r * 0.24f).toFloat()),
+            strokeWidth = 2.6.dp.toPx(),
+            cap = StrokeCap.Round,
+        )
+    }
+    // Lavender spermatogenic cell dots between Sertoli cells
+    listOf(48f, 112f, 173f, 225f, 282f, 346f).forEach { deg ->
+        val rad = Math.toRadians(deg.toDouble())
+        drawCircle(
+            color = Color(0xFFB48EE6),
+            radius = r * 0.075f,
+            center = Offset(cx + (cos(rad) * r * 0.48f).toFloat(), cy + (sin(rad) * r * 0.48f).toFloat()),
+        )
+    }
+    // Central hollow Lumen ring with cyan sperm accent
+    drawCircle(accent, radius = r * 0.19f, center = Offset(cx, cy), style = thin)
+}
+
+private fun DrawScope.drawHumanSpermWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Diagonal outer head membrane oval
+    val headPath = Path().apply {
+        moveTo(cx - r * 0.52f, cy - r * 0.68f)
+        cubicTo(cx - r * 0.72f, cy - r * 0.42f, cx - r * 0.52f, cy - r * 0.04f, cx - r * 0.22f, cy - r * 0.02f)
+        cubicTo(cx + r * 0.02f, cy - r * 0.04f, cx - r * 0.04f, cy - r * 0.50f, cx - r * 0.26f, cy - r * 0.66f)
+        cubicTo(cx - r * 0.36f, cy - r * 0.74f, cx - r * 0.46f, cy - r * 0.74f, cx - r * 0.52f, cy - r * 0.68f)
+    }
+    drawPath(headPath, sub.copy(alpha = 0.9f), style = stroke)
+    // Cyan acrosome cap at anterior tip
+    drawArc(
+        color = Color(0xFF4FD8E8),
+        startAngle = 165f,
+        sweepAngle = 135f,
+        useCenter = false,
+        topLeft = Offset(cx - r * 0.54f, cy - r * 0.66f),
+        size = Size(r * 0.38f, r * 0.34f),
+        style = stroke,
+    )
+    // Violet haploid nucleus
+    drawCircle(Color(0xFFA77DF2), radius = r * 0.16f, center = Offset(cx - r * 0.28f, cy - r * 0.32f))
+    // Amber mitochondrial spiral middle piece
+    val coil = Path().apply {
+        moveTo(cx - r * 0.14f, cy - r * 0.04f)
+        cubicTo(cx + r * 0.06f, cy - r * 0.08f, cx - r * 0.08f, cy + r * 0.14f, cx + r * 0.12f, cy + r * 0.10f)
+        cubicTo(cx + r * 0.24f, cy + r * 0.08f, cx + r * 0.06f, cy + r * 0.28f, cx + r * 0.26f, cy + r * 0.26f)
+    }
+    drawPath(coil, Color(0xFFF5A736), style = stroke)
+    // Long tapering S-curve tail flagellum
+    val tail = Path().apply {
+        moveTo(cx + r * 0.24f, cy + r * 0.24f)
+        cubicTo(cx + r * 0.38f, cy + r * 0.48f, cx + r * 0.18f, cy + r * 0.64f, cx + r * 0.72f, cy + r * 0.72f)
+    }
+    drawPath(tail, accent.copy(alpha = 0.85f), style = thin)
+}
+
+private fun DrawScope.drawAngiospermOvuleWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Curved funicle stalk along the left side running down from hilum
+    val funicle = Path().apply {
+        moveTo(cx - r * 0.44f, cy + r * 0.78f)
+        cubicTo(cx - r * 0.46f, cy + r * 0.16f, cx - r * 0.74f, cy - r * 0.28f, cx - r * 0.36f, cy - r * 0.70f)
+    }
+    drawPath(funicle, sub.copy(alpha = 0.9f), style = stroke)
+    // Outer translucent integument horseshoe (open at bottom micropyle)
+    val outer = Path().apply {
+        moveTo(cx - r * 0.04f, cy + r * 0.62f)
+        cubicTo(cx - r * 0.46f, cy + r * 0.44f, cx - r * 0.50f, cy - r * 0.76f, cx + r * 0.08f, cy - r * 0.78f)
+        cubicTo(cx + r * 0.68f, cy - r * 0.76f, cx + r * 0.70f, cy + r * 0.42f, cx + r * 0.20f, cy + r * 0.62f)
+    }
+    drawPath(outer, Color(0xFF87C4DE), style = stroke)
+    // Inner integument teal shell
+    val inner = Path().apply {
+        moveTo(cx + r * 0.00f, cy + r * 0.54f)
+        cubicTo(cx - r * 0.32f, cy + r * 0.36f, cx - r * 0.34f, cy - r * 0.60f, cx + r * 0.08f, cy - r * 0.62f)
+        cubicTo(cx + r * 0.52f, cy - r * 0.60f, cx + r * 0.54f, cy + r * 0.34f, cx + r * 0.16f, cy + r * 0.54f)
+    }
+    drawPath(inner, Color(0xFF56C2AD), style = thin)
+    // Amber-gold nucellus cellular oval
+    drawOval(
+        color = Color(0xFFF5B841),
+        topLeft = Offset(cx - r * 0.18f, cy - r * 0.44f),
+        size = Size(r * 0.54f, r * 0.78f),
+        style = thin,
+    )
+    // Central cream-ivory embryo sac core
+    drawOval(
+        color = Color(0xFFF5EBD0),
+        topLeft = Offset(cx - r * 0.04f, cy - r * 0.24f),
+        size = Size(r * 0.26f, r * 0.38f),
+    )
+    // Micropyle & hilum dots
+    drawCircle(accent, radius = r * 0.06f, center = Offset(cx + r * 0.08f, cy + r * 0.64f))
+    drawCircle(Color(0xFF9EC9DE), radius = r * 0.055f, center = Offset(cx - r * 0.42f, cy - r * 0.04f))
+}
+
+private fun DrawScope.drawEmbryoSacWireframe(
+    cx: Float, cy: Float, r: Float, accent: Color, sub: Color, stroke: Stroke, thin: Stroke
+) {
+    // Outer translucent sac capsule
+    drawOval(sub.copy(alpha = 0.85f), Offset(cx - r * 0.56f, cy - r * 0.82f), Size(r * 1.12f, r * 1.62f), style = stroke)
+    // 3 Antipodal cells (top mint)
+    val mint = Color(0xFF69D49C)
+    drawCircle(mint, radius = r * 0.13f, center = Offset(cx - r * 0.24f, cy - r * 0.44f), style = thin)
+    drawCircle(mint, radius = r * 0.14f, center = Offset(cx, cy - r * 0.52f), style = thin)
+    drawCircle(mint, radius = r * 0.13f, center = Offset(cx + r * 0.24f, cy - r * 0.44f), style = thin)
+    // 2 Polar Nuclei (middle gold)
+    val gold = Color(0xFFF5C14C)
+    drawCircle(gold, radius = r * 0.11f, center = Offset(cx - r * 0.14f, cy - r * 0.02f))
+    drawCircle(gold, radius = r * 0.11f, center = Offset(cx + r * 0.14f, cy + r * 0.04f))
+    // Egg Apparatus (bottom magenta egg + 2 cyan synergids)
+    drawCircle(Color(0xFFEF6AA4), radius = r * 0.15f, center = Offset(cx, cy + r * 0.36f), style = stroke)
+    drawCircle(accent, radius = r * 0.11f, center = Offset(cx - r * 0.26f, cy + r * 0.46f), style = thin)
+    drawCircle(accent, radius = r * 0.11f, center = Offset(cx + r * 0.26f, cy + r * 0.46f), style = thin)
 }
 
 private fun DrawScope.drawMenstrualCycleWireframe(

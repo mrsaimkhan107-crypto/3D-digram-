@@ -9,15 +9,29 @@ import com.example.core.ModelLoadState
 import com.example.core.ModelRegistryRepository
 import com.example.core.ModelSlot
 import com.example.core.RuntimeHeapStats
+import com.example.ui.components.AngiospermOvuleBuilder
+import com.example.ui.components.EmbryoSacBuilder
+import com.example.ui.components.EmbryoSacPartId
 import com.example.ui.components.FemaleReproBuilder
 import com.example.ui.components.FemaleReproPartId
 import com.example.ui.components.FlowerAnatomyBuilder
 import com.example.ui.components.FlowerPartId
+import com.example.ui.components.HumanOvaryBuilder
+import com.example.ui.components.HumanSpermBuilder
 import com.example.ui.components.MaleReproBuilder
 import com.example.ui.components.MaleReproPartId
 import com.example.ui.components.MenstrualBandId
 import com.example.ui.components.MenstrualCycleBuilder
 import com.example.ui.components.MenstrualCycleEngine
+import com.example.ui.components.OogenesisBuilder
+import com.example.ui.components.OogenesisPartId
+import com.example.ui.components.OvaryPartId
+import com.example.ui.components.OvulePartId
+import com.example.ui.components.SeminiferousTubuleBuilder
+import com.example.ui.components.SpermPartId
+import com.example.ui.components.SpermatogenesisBuilder
+import com.example.ui.components.SpermatoPartId
+import com.example.ui.components.TubulePartId
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -191,6 +205,88 @@ class Bio3DVaultCoreTest {
     }
 
     @Test
+    fun embryoSac_livesInBotanyWithAll8LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val botanyModels = bundled.models.filter { it.category == ModelCategory.BOTANY }
+        assertEquals(3, botanyModels.size)
+        assertEquals(
+            setOf("bio3d-flower-01", "bio3d-embryo-sac", "bio3d-angiosperm-ovule"),
+            botanyModels.map { it.id }.toSet(),
+        )
+
+        val sac = botanyModels.first { it.id == "bio3d-embryo-sac" }
+        assertEquals("Mature Embryo Sac", sac.name)
+        assertEquals("3.2 MB", sac.estimatedSize)
+        assertEquals("assets/models/embryo_sac.glb", sac.modelSource)
+        assertEquals("embryo_sac", sac.glyph)
+        assertTrue(sac.isReady)
+
+        val scene = EmbryoSacBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertEquals(8, scene.pins.size)
+        assertEquals(EmbryoSacPartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(15.2f, 200f, 256f) },
+            clockFormatter = { "12:30:00" },
+        )
+        manager.mountPlaceholderScene(sac)
+        manager.attachSceneResources(sac.id, geos, mats, texs, "Botany Glossy Cutaway")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(8, manager.snapshot.value.activeGeometries)
+        assertEquals(6, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun angiospermOvule_livesInBotanyWithAll9LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val botanyModels = bundled.models.filter { it.category == ModelCategory.BOTANY }
+        assertEquals(3, botanyModels.size)
+
+        val ovule = botanyModels.first { it.id == "bio3d-angiosperm-ovule" }
+        assertEquals("Typical Angiosperm Ovule", ovule.name)
+        assertEquals("3.5 MB", ovule.estimatedSize)
+        assertEquals("assets/models/angiosperm_ovule.glb", ovule.modelSource)
+        assertEquals("angiosperm_ovule", ovule.glyph)
+        assertTrue(ovule.isReady)
+
+        val scene = AngiospermOvuleBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertEquals(9, scene.pins.size)
+        assertEquals(OvulePartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(15.6f, 200f, 256f) },
+            clockFormatter = { "12:45:00" },
+        )
+        manager.mountPlaceholderScene(ovule)
+        manager.attachSceneResources(ovule.id, geos, mats, texs, "Botany Anatropous Ovule Cutaway")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(9, manager.snapshot.value.activeGeometries)
+        assertEquals(6, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
     fun maleRepro_livesInZoologyWithAllNcertPinsAndDisposesCleanly() {
         val json = """
             {
@@ -247,9 +343,18 @@ class Bio3DVaultCoreTest {
         assertTrue("Expected bundled model_registry.json", assetFile.exists())
         val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
         val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
-        assertEquals(3, zoologyModels.size)
+        assertEquals(8, zoologyModels.size)
         assertEquals(
-            setOf("bio3d-male-repro", "bio3d-female-repro", "bio3d-menstrual-cycle"),
+            setOf(
+                "bio3d-male-repro",
+                "bio3d-female-repro",
+                "bio3d-menstrual-cycle",
+                "bio3d-human-sperm",
+                "bio3d-seminiferous-tubule",
+                "bio3d-human-ovary",
+                "bio3d-spermatogenesis",
+                "bio3d-oogenesis",
+            ),
             zoologyModels.map { it.id }.toSet(),
         )
 
@@ -280,6 +385,222 @@ class Bio3DVaultCoreTest {
         manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
         assertTrue(scene.isDisposed)
         assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun humanSperm_livesInZoologyWithAll8LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
+        assertEquals(8, zoologyModels.size)
+
+        val sperm = zoologyModels.first { it.id == "bio3d-human-sperm" }
+        assertEquals("Human Sperm Structure", sperm.name)
+        assertEquals("3.1 MB", sperm.estimatedSize)
+        assertEquals("assets/models/human_sperm.glb", sperm.modelSource)
+        assertEquals("human_sperm", sperm.glyph)
+        assertTrue(sperm.isReady)
+
+        val scene = HumanSpermBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertEquals(8, scene.pins.size)
+        assertEquals(SpermPartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(15.8f, 200f, 256f) },
+            clockFormatter = { "12:55:00" },
+        )
+        manager.mountPlaceholderScene(sperm)
+        manager.attachSceneResources(sperm.id, geos, mats, texs, "Zoology Human Sperm Cutaway")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(8, manager.snapshot.value.activeGeometries)
+        assertEquals(6, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun seminiferousTubule_livesInZoologyWithAll9LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
+        assertEquals(8, zoologyModels.size)
+
+        val tubule = zoologyModels.first { it.id == "bio3d-seminiferous-tubule" }
+        assertEquals("Section of Seminiferous Tubule", tubule.name)
+        assertEquals("3.6 MB", tubule.estimatedSize)
+        assertEquals("assets/models/seminiferous_tubule.glb", tubule.modelSource)
+        assertEquals("seminiferous_tubule", tubule.glyph)
+        assertTrue(tubule.isReady)
+
+        val scene = SeminiferousTubuleBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertTrue(scene.cells.isNotEmpty())
+        assertTrue(scene.spermItems.isNotEmpty())
+        assertEquals(9, scene.pins.size)
+        assertEquals(TubulePartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(16.0f, 200f, 256f) },
+            clockFormatter = { "13:10:00" },
+        )
+        manager.mountPlaceholderScene(tubule)
+        manager.attachSceneResources(tubule.id, geos, mats, texs, "Zoology T.S. Seminiferous Tubule")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(9, manager.snapshot.value.activeGeometries)
+        assertEquals(7, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.cells.isEmpty())
+        assertTrue(scene.spermItems.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun humanOvary_livesInZoologyWithAll9LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
+        assertEquals(8, zoologyModels.size)
+
+        val ovary = zoologyModels.first { it.id == "bio3d-human-ovary" }
+        assertEquals("Section View of Human Ovary", ovary.name)
+        assertEquals("3.7 MB", ovary.estimatedSize)
+        assertEquals("assets/models/human_ovary.glb", ovary.modelSource)
+        assertEquals("human_ovary", ovary.glyph)
+        assertTrue(ovary.isReady)
+
+        val scene = HumanOvaryBuilder.build()
+        assertTrue(scene.faces.isNotEmpty())
+        assertTrue(scene.vessels.isNotEmpty())
+        assertTrue(scene.follicles.isNotEmpty())
+        assertTrue(scene.lobes.isNotEmpty())
+        assertEquals(9, scene.pins.size)
+        assertEquals(OvaryPartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(16.2f, 200f, 256f) },
+            clockFormatter = { "13:20:00" },
+        )
+        manager.mountPlaceholderScene(ovary)
+        manager.attachSceneResources(ovary.id, geos, mats, texs, "Zoology Human Ovary Section")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(9, manager.snapshot.value.activeGeometries)
+        assertEquals(7, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.faces.isEmpty())
+        assertTrue(scene.vessels.isEmpty())
+        assertTrue(scene.follicles.isEmpty())
+        assertTrue(scene.lobes.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun spermatogenesis_livesInZoologyWithAll9StagesAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
+        assertEquals(8, zoologyModels.size)
+
+        val spermato = zoologyModels.first { it.id == "bio3d-spermatogenesis" }
+        assertEquals("Spermatogenesis", spermato.name)
+        assertEquals("3.3 MB", spermato.estimatedSize)
+        assertEquals("assets/models/spermatogenesis.glb", spermato.modelSource)
+        assertEquals("spermatogenesis", spermato.glyph)
+        assertTrue(spermato.isReady)
+
+        val scene = SpermatogenesisBuilder.build()
+        assertTrue(scene.cells.isNotEmpty())
+        assertTrue(scene.arrows.isNotEmpty())
+        assertEquals(4, scene.sperms.size)
+        assertEquals(4, scene.brackets.size)
+        assertEquals(9, scene.pins.size)
+        assertEquals(SpermatoPartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(15.9f, 200f, 256f) },
+            clockFormatter = { "13:30:00" },
+        )
+        manager.mountPlaceholderScene(spermato)
+        manager.attachSceneResources(spermato.id, geos, mats, texs, "Zoology Spermatogenesis Lineage")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(9, manager.snapshot.value.activeGeometries)
+        assertEquals(5, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.cells.isEmpty())
+        assertTrue(scene.arrows.isEmpty())
+        assertTrue(scene.sperms.isEmpty())
+        assertTrue(scene.brackets.isEmpty())
+        assertTrue(scene.pins.isEmpty())
+        assertEquals(0, manager.snapshot.value.loadedModelCount)
+        assertFalse(manager.snapshot.value.renderLoopActive)
+    }
+
+    @Test
+    fun oogenesis_livesInZoologyWithAll8LandmarksAndDisposesCleanly() {
+        val assetFile = File("src/main/assets/model_registry.json")
+        val bundled = ModelRegistryRepository.parseRegistryJson(assetFile.readText())
+        val zoologyModels = bundled.models.filter { it.category == ModelCategory.ZOOLOGY }
+        assertEquals(8, zoologyModels.size)
+
+        val oogenesis = zoologyModels.first { it.id == "bio3d-oogenesis" }
+        assertEquals("Oogenesis", oogenesis.name)
+        assertEquals("3.4 MB", oogenesis.estimatedSize)
+        assertEquals("assets/models/oogenesis.glb", oogenesis.modelSource)
+        assertEquals("oogenesis", oogenesis.glyph)
+        assertTrue(oogenesis.isReady)
+
+        val scene = OogenesisBuilder.build()
+        assertTrue(scene.cells.isNotEmpty())
+        assertTrue(scene.arrows.isNotEmpty())
+        assertEquals(3, scene.brackets.size)
+        assertTrue(scene.arrows.any { it.isDashed })
+        assertEquals(8, scene.pins.size)
+        assertEquals(OogenesisPartId.entries.toSet(), scene.pins.map { it.partId }.toSet())
+
+        val (geos, mats, texs) = scene.createDisposableResources()
+        val manager = MemoryManager(
+            runtimeHeapReader = { RuntimeHeapStats(16.0f, 200f, 256f) },
+            clockFormatter = { "13:40:00" },
+        )
+        manager.mountPlaceholderScene(oogenesis)
+        manager.attachSceneResources(oogenesis.id, geos, mats, texs, "Zoology Oogenesis Lineage")
+        assertEquals(1, manager.snapshot.value.loadedModelCount)
+        assertEquals(8, manager.snapshot.value.activeGeometries)
+        assertEquals(5, manager.snapshot.value.activeMaterials)
+        assertEquals(2, manager.snapshot.value.activeTextures)
+
+        manager.disposeActiveScene(reason = "Dispose Model button", requestGcHint = false)
+        assertTrue(scene.isDisposed)
+        assertTrue(scene.cells.isEmpty())
+        assertTrue(scene.arrows.isEmpty())
+        assertTrue(scene.brackets.isEmpty())
         assertTrue(scene.pins.isEmpty())
         assertEquals(0, manager.snapshot.value.loadedModelCount)
         assertFalse(manager.snapshot.value.renderLoopActive)

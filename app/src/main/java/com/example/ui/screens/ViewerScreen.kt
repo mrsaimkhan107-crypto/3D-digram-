@@ -74,15 +74,29 @@ import com.example.core.MemorySnapshot
 import com.example.core.ModelCategory
 import com.example.ui.Bio3DUiState
 import com.example.ui.ViewportCameraState
+import com.example.ui.components.AngiospermOvule3DViewport
+import com.example.ui.components.EmbryoSac3DViewport
+import com.example.ui.components.EmbryoSacPartId
 import com.example.ui.components.FemaleRepro3DViewport
 import com.example.ui.components.FemaleReproPartId
 import com.example.ui.components.Flower3DViewport
 import com.example.ui.components.FlowerPartId
+import com.example.ui.components.HumanOvary3DViewport
+import com.example.ui.components.HumanSperm3DViewport
 import com.example.ui.components.MaleRepro3DViewport
 import com.example.ui.components.MaleReproPartId
 import com.example.ui.components.MenstrualBandId
 import com.example.ui.components.MenstrualCycleEngine
 import com.example.ui.components.MenstrualCycleViewport
+import com.example.ui.components.Oogenesis3DViewport
+import com.example.ui.components.OogenesisPartId
+import com.example.ui.components.OvaryPartId
+import com.example.ui.components.OvulePartId
+import com.example.ui.components.SeminiferousTubule3DViewport
+import com.example.ui.components.SpermPartId
+import com.example.ui.components.Spermatogenesis3DViewport
+import com.example.ui.components.SpermatoPartId
+import com.example.ui.components.TubulePartId
 import kotlin.math.roundToInt
 import com.example.ui.theme.BioCyan
 import com.example.ui.theme.BioTeal
@@ -120,8 +134,15 @@ fun ViewerScreen(
     onExplodeChanged: (Float) -> Unit,
     onToggleWireframe: () -> Unit,
     onSelectFlowerPart: (FlowerPartId?) -> Unit,
+    onSelectEmbryoSacPart: (EmbryoSacPartId?) -> Unit,
+    onSelectOvulePart: (OvulePartId?) -> Unit,
     onSelectMaleReproPart: (MaleReproPartId?) -> Unit,
     onSelectFemaleReproPart: (FemaleReproPartId?) -> Unit,
+    onSelectHumanSpermPart: (SpermPartId?) -> Unit,
+    onSelectTubulePart: (TubulePartId?) -> Unit,
+    onSelectOvaryPart: (OvaryPartId?) -> Unit,
+    onSelectSpermatoPart: (SpermatoPartId?) -> Unit,
+    onSelectOogenesisPart: (OogenesisPartId?) -> Unit,
     onMenstrualDayChanged: (Float) -> Unit,
     onToggleMenstrualPlayback: () -> Unit,
     onSelectMenstrualBand: (MenstrualBandId?) -> Unit,
@@ -136,11 +157,20 @@ fun ViewerScreen(
 
     val activeSlot = uiState.activeSlot
     val flowerScene = uiState.activeFlowerScene
+    val embryoSacScene = uiState.activeEmbryoSacScene
+    val ovuleScene = uiState.activeOvuleScene
     val maleReproScene = uiState.activeMaleReproScene
     val femaleReproScene = uiState.activeFemaleReproScene
     val menstrualScene = uiState.activeMenstrualScene
-    val has3DScene = flowerScene != null || maleReproScene != null ||
-        femaleReproScene != null || menstrualScene != null
+    val humanSpermScene = uiState.activeHumanSpermScene
+    val tubuleScene = uiState.activeTubuleScene
+    val ovaryScene = uiState.activeOvaryScene
+    val spermatoScene = uiState.activeSpermatoScene
+    val oogenesisScene = uiState.activeOogenesisScene
+    val has3DScene = flowerScene != null || embryoSacScene != null || ovuleScene != null ||
+        maleReproScene != null || femaleReproScene != null || menstrualScene != null ||
+        humanSpermScene != null || tubuleScene != null || ovaryScene != null ||
+        spermatoScene != null || oogenesisScene != null
 
     BoxWithConstraints(
         modifier = modifier
@@ -152,6 +182,90 @@ fun ViewerScreen(
         if (activeSlot == null) {
             EmptyViewerStage(
                 onBrowseLibrary = onBack,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (oogenesisScene != null) {
+            Oogenesis3DViewport(
+                sceneData = oogenesisScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedOogenesisPart,
+                onSelectPart = onSelectOogenesisPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (spermatoScene != null) {
+            Spermatogenesis3DViewport(
+                sceneData = spermatoScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedSpermatoPart,
+                onSelectPart = onSelectSpermatoPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (ovaryScene != null) {
+            HumanOvary3DViewport(
+                sceneData = ovaryScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedOvaryPart,
+                onSelectPart = onSelectOvaryPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (tubuleScene != null) {
+            SeminiferousTubule3DViewport(
+                sceneData = tubuleScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedTubulePart,
+                onSelectPart = onSelectTubulePart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (humanSpermScene != null) {
+            HumanSperm3DViewport(
+                sceneData = humanSpermScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedHumanSpermPart,
+                onSelectPart = onSelectHumanSpermPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (ovuleScene != null) {
+            AngiospermOvule3DViewport(
+                sceneData = ovuleScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedOvulePart,
+                onSelectPart = onSelectOvulePart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (embryoSacScene != null) {
+            EmbryoSac3DViewport(
+                sceneData = embryoSacScene,
+                camera = uiState.camera,
+                explodeFraction = uiState.explodeFraction,
+                wireframeMode = uiState.wireframeMode,
+                selectedPart = uiState.selectedEmbryoSacPart,
+                onSelectPart = onSelectEmbryoSacPart,
+                onOrbitCamera = onOrbitCamera,
+                onZoomCamera = onZoomCamera,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (menstrualScene != null) {
@@ -678,11 +792,291 @@ fun ViewerScreen(
                             modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            val selectedOogenesis = uiState.selectedOogenesisPart
+                            val selectedSpermato = uiState.selectedSpermatoPart
+                            val selectedOvary = uiState.selectedOvaryPart
+                            val selectedTubule = uiState.selectedTubulePart
+                            val selectedHumanSperm = uiState.selectedHumanSpermPart
+                            val selectedOvule = uiState.selectedOvulePart
+                            val selectedEmbryoSac = uiState.selectedEmbryoSacPart
                             val selectedFemaleRepro = uiState.selectedFemaleReproPart
                             val selectedRepro = uiState.selectedMaleReproPart
                             val selectedFlower = uiState.selectedFlowerPart
 
-                            if (menstrualScene != null) {
+                            if (selectedOogenesis != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("oogenesis_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedOogenesis.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedOogenesis.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedOogenesis.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedSpermato != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("spermato_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedSpermato.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedSpermato.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedSpermato.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedOvary != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ovary_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedOvary.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedOvary.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedOvary.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedTubule != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("tubule_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedTubule.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedTubule.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedTubule.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedHumanSperm != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("sperm_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedHumanSperm.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedHumanSperm.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedHumanSperm.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedOvule != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("ovule_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedOvule.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedOvule.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedOvule.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (selectedEmbryoSac != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = BioTealContainer.copy(alpha = 0.65f),
+                                    border = BorderStroke(1.dp, BioTeal.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("embryo_sac_ncert_function_panel"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(top = 4.dp)
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(selectedEmbryoSac.wireColor)
+                                        )
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        ) {
+                                            Text(
+                                                text = "${selectedEmbryoSac.title} (Class 12 NCERT)",
+                                                style = MaterialTheme.typography.titleSmall,
+                                                color = BioTeal,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                            Text(
+                                                text = selectedEmbryoSac.ncertDescription,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = IceWhite,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else if (menstrualScene != null) {
                                 val dayInt = uiState.menstrualDay.roundToInt().coerceIn(1, 28)
                                 val phase = MenstrualCycleEngine.phaseForDay(dayInt)
                                 val note = MenstrualCycleEngine.ncertNoteFor(dayInt, uiState.selectedMenstrualBand)
@@ -826,6 +1220,48 @@ fun ViewerScreen(
                                         )
                                     }
                                 }
+                            } else if (oogenesisScene != null) {
+                                Text(
+                                    text = "Oogenesis begins during embryonic development. 1 Primary Oocyte (2n) produces 1 large functional Ovum (n) and polar bodies via unequal meiosis. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (spermatoScene != null) {
+                                Text(
+                                    text = "1 Primary Spermatocyte (2n) produces 4 haploid Spermatozoa (n) via Meiosis I, Meiosis II, and Spermiogenesis. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (ovaryScene != null) {
+                                Text(
+                                    text = "Ovarian stroma is divided into outer cortex (follicles) and inner medulla (blood vessels). Mature Graafian follicle ruptures to release ovum. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (tubuleScene != null) {
+                                Text(
+                                    text = "Inside each seminiferous tubule: male germ cells (spermatogenesis) and Sertoli cells (nutrition). Leydig cells outside secrete androgens. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (humanSpermScene != null) {
+                                Text(
+                                    text = "Acrosome is filled with enzymes that help fertilization of ovum. Middle piece possesses numerous mitochondria producing ATP for tail movement. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (ovuleScene != null) {
+                                Text(
+                                    text = "Inverted (anatropous) ovule attached to placenta via funicle. Protective integuments encircle the nucellus except at the micropyle. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
+                            } else if (embryoSacScene != null) {
+                                Text(
+                                    text = "Typical angiosperm embryo sac at maturity is 8-nucleate and 7-celled. Filiform apparatus guides pollen tube entry into synergid. Tap any pin for NCERT details.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SlateLight,
+                                )
                             } else if (femaleReproScene != null) {
                                 Text(
                                     text = "Primary sex organs (ovaries) produce female gametes & hormones. Accessory ducts include oviducts (fallopian tubes), uterus, and vagina. Fertilization takes place at the ampullary-isthmic junction. Tap any pin for NCERT details.",
