@@ -1,0 +1,89 @@
+{
+  "schemaVersion": 1,
+  "registryId": "bio3d_vault_base",
+  "ramTargetGb": 4,
+  "autoPreload": false,
+  "categories": ["Cells", "Organs", "Systems"],
+  "models": [
+    {
+      "id": "cell_plant_01",
+      "name": "Plant Cell",
+      "category": "Cells",
+      "description": "Empty viewport slot reserved for an on-demand eukaryotic plant cell model.",
+      "loadState": "READY_PLACEHOLDER",
+      "glyph": "plant_cell",
+      "polyBudget": "Low-Poly • ≤ 18k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "cell_animal_02",
+      "name": "Animal Cell",
+      "category": "Cells",
+      "description": "Future slot for lipid membrane, nucleus, and organelle cutaway.",
+      "loadState": "COMING_SOON",
+      "glyph": "animal_cell",
+      "polyBudget": "Low-Poly • ≤ 16k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "cell_neuron_03",
+      "name": "Neuron (Nerve Cell)",
+      "category": "Cells",
+      "description": "Future slot for soma, dendrites, and myelinated axon structure.",
+      "loadState": "COMING_SOON",
+      "glyph": "neuron",
+      "polyBudget": "Low-Poly • ≤ 14k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "organ_heart_01",
+      "name": "Human Heart",
+      "category": "Organs",
+      "description": "Future slot for four-chamber cardiac cross-section and valves.",
+      "loadState": "COMING_SOON",
+      "glyph": "heart",
+      "polyBudget": "Low-Poly • ≤ 24k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "organ_brain_02",
+      "name": "Human Brain",
+      "category": "Organs",
+      "description": "Future slot for cortical lobes, cerebellum, and brainstem shell.",
+      "loadState": "COMING_SOON",
+      "glyph": "brain",
+      "polyBudget": "Low-Poly • ≤ 26k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "organ_lungs_03",
+      "name": "Lungs & Trachea",
+      "category": "Organs",
+      "description": "Future slot for bronchial branching and pleural cavity outline.",
+      "loadState": "COMING_SOON",
+      "glyph": "lungs",
+      "polyBudget": "Low-Poly • ≤ 20k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "sys_circulatory_01",
+      "name": "Circulatory System",
+      "category": "Systems",
+      "description": "Future slot for major arterial and venous vascular pathways.",
+      "loadState": "COMING_SOON",
+      "glyph": "circulatory",
+      "polyBudget": "Low-Poly • ≤ 32k tris",
+      "estRamMb": 0.0
+    },
+    {
+      "id": "sys_skeletal_02",
+      "name": "Human Skeleton",
+      "category": "Systems",
+      "description": "Future slot for axial and appendicular structural framework.",
+      "loadState": "COMING_SOON",
+      "glyph": "skeleton",
+      "polyBudget": "Low-Poly • ≤ 34k tris",
+      "estRamMb": 0.0
+    }
+  ]
+}

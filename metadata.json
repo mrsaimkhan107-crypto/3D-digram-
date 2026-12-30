@@ -1,0 +1,6 @@
+{
+  "name": "Bio3D Vault",
+  "description": "Offline-first dark-obsidian biology model vault with on-demand registry and low-RAM memory lifecycle manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
